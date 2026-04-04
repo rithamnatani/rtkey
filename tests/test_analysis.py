@@ -6,7 +6,8 @@ from rtkey.cli import _resolve_config_path, _resolve_corpus_path, _resolve_layou
 from rtkey.config import load_config
 from rtkey.corpus import build_corpus_stats, load_corpus
 from rtkey.layouts import load_layout
-from rtkey.patterns import _is_concordant, key_for_char
+from rtkey.models import Key
+from rtkey.patterns import _is_concordant, _scissor_distance_factor, key_for_char
 from rtkey.reporting import _compute_compact_debug, _compute_compact_summary, render_analysis_text
 from rtkey.scoring import resolve_weight
 
@@ -14,8 +15,6 @@ from rtkey.scoring import resolve_weight
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "examples" / "config" / "default.toml"
 REF_CONFIG = Path(__file__).resolve().parents[1] / "examples" / "config" / "ref.toml"
-
-
 class AnalysisTests(unittest.TestCase):
     def test_cli_resolves_bare_names_without_extensions(self) -> None:
         self.assertEqual(_resolve_layout_path("rain").name, "rain.toml")
@@ -32,7 +31,7 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         bucket = result.buckets["same_finger_bigram:pinky"]
-        self.assertEqual(bucket.weight, -4.6)
+        self.assertEqual(bucket.weight, -4.5)
         self.assertAlmostEqual(
             result.total_score,
             config.score_offset + sum(stat.score for stat in result.buckets.values()),
@@ -45,79 +44,101 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         categories = {stat.category for stat in result.buckets.values()}
-        self.assertIn("finger_overload_unigram", categories)
-        self.assertIn("position_usage_unigram", categories)
+        self.assertIn("finger_travel", categories)
+        self.assertIn("position_usage", categories)
         self.assertIn("hand_alternation_bigram", categories)
         self.assertTrue({"inward_roll", "outward_roll", "redirect", "scissor_bigram"} & categories)
 
-    def test_finger_overload_unigram_bucket_uses_mirrored_finger_name(self) -> None:
+    def test_finger_travel_bucket_uses_mirrored_finger_name(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
         config = load_config(DEFAULT_CONFIG)
         corpus = build_corpus_stats("qqqqqqqqqq", max_skip_distance=config.max_skip_distance)
         result = analyze_layout(layout, corpus, config)
 
-        bucket = result.buckets["finger_overload_unigram:pinky"]
-        self.assertAlmostEqual(bucket.frequency, 1.0, places=6)
-        self.assertEqual(bucket.weight, -0.45)
+        bucket = result.buckets["finger_travel:pinky"]
+        self.assertGreater(bucket.frequency, 0.0)
+        self.assertEqual(bucket.weight, -0.12)
 
     def test_skip_multiplier_loads_from_config(self) -> None:
         config = load_config(DEFAULT_CONFIG)
 
-        self.assertEqual(config.skip_multiplier, 0.2)
+        self.assertEqual(config.skip_multiplier, 0.3)
 
     def test_reference_config_loads_full_bucket_space(self) -> None:
         config = load_config(REF_CONFIG)
 
         self.assertIn("same_finger_bigram:pinky", config.exact_weights)
         self.assertIn("scissor_bigram:middle-index:reach", config.exact_weights)
-        self.assertIn("finger_overload_unigram:pinky", config.exact_weights)
-        self.assertIn("sus_roll_bigram:same_row:flat:pinky-ring", config.exact_weights)
+        self.assertIn("finger_travel:pinky", config.exact_weights)
+        self.assertIn("bad_outward_roll_bigram:same_row:flat:pinky-ring", config.exact_weights)
 
-    def test_position_usage_unigram_bucket_tracks_t_and_u_penalty(self) -> None:
+    def test_position_usage_bucket_tracks_t_and_u_penalty(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
         config = load_config(DEFAULT_CONFIG)
         corpus = build_corpus_stats("tyu", max_skip_distance=config.max_skip_distance)
         result = analyze_layout(layout, corpus, config)
 
-        left_corner = result.buckets["position_usage_unigram:t"]
-        right_corner = result.buckets["position_usage_unigram:u"]
+        left_corner = result.buckets["position_usage:t"]
+        right_corner = result.buckets["position_usage:u"]
         self.assertEqual(left_corner.count, 1)
         self.assertEqual(right_corner.count, 1)
         self.assertAlmostEqual(left_corner.frequency, 1 / 3, places=6)
         self.assertAlmostEqual(right_corner.frequency, 1 / 3, places=6)
-        self.assertEqual(left_corner.weight, -0.10)
-        self.assertEqual(right_corner.weight, -0.16)
+        self.assertEqual(left_corner.weight, -0.15)
+        self.assertEqual(right_corner.weight, -0.2)
 
-    def test_right_index_position_order_is_explicit_in_config(self) -> None:
+    def test_finger_travel_penalizes_reach_more_than_home_for_same_finger(self) -> None:
+        layout = load_layout(FIXTURES / "layout_valid.toml")
         config = load_config(DEFAULT_CONFIG)
 
-        weights = {
-            key: config.exact_weights[f"position_usage_unigram:{key}"]
-            for key in ("k", "m", "comma", "j", "i", "u")
-        }
-        self.assertGreater(weights["k"], weights["m"])
-        self.assertEqual(weights["m"], weights["comma"])
-        self.assertGreater(weights["m"], weights["j"])
-        self.assertGreater(weights["j"], weights["i"])
-        self.assertGreater(weights["i"], weights["u"])
+        home = analyze_layout(
+            layout,
+            build_corpus_stats("aaa", max_skip_distance=config.max_skip_distance),
+            config,
+        )
+        reach = analyze_layout(
+            layout,
+            build_corpus_stats("qqq", max_skip_distance=config.max_skip_distance),
+            config,
+        )
+
+        self.assertLess(
+            reach.buckets["finger_travel:pinky"].score,
+            home.buckets["finger_travel:pinky"].score,
+        )
+
+    def test_default_config_uses_sparse_position_usage_overrides(self) -> None:
+        config = load_config(DEFAULT_CONFIG)
+
+        self.assertEqual(config.exact_weights["position_usage:t"], -0.15)
+        self.assertEqual(config.exact_weights["position_usage:u"], -0.2)
+        self.assertNotIn("position_usage:f", config.exact_weights)
+        self.assertNotIn("position_usage:k", config.exact_weights)
+
+    def test_default_config_does_not_encode_full_right_index_position_order(self) -> None:
+        config = load_config(DEFAULT_CONFIG)
+
+        self.assertIn("position_usage:u", config.exact_weights)
+        self.assertNotIn("position_usage:k", config.exact_weights)
+        self.assertNotIn("position_usage:m", config.exact_weights)
+        self.assertNotIn("position_usage:j", config.exact_weights)
 
     def test_default_config_simplifies_overlapping_penalties(self) -> None:
         config = load_config(DEFAULT_CONFIG)
 
         self.assertNotIn("row_change_bigram", config.category_weights)
-        self.assertNotIn("same_finger_skipgram", config.category_weights)
         self.assertNotIn("skip_scissor_skipgram", config.category_weights)
-        self.assertNotIn("finger_overload_unigram:left_pinky", config.exact_weights)
-        self.assertEqual(config.exact_weights["scissor_bigram:pinky"], -1.1)
-        self.assertEqual(config.exact_weights["scissor_bigram:ring"], -0.75)
-        self.assertEqual(config.exact_weights["scissor_bigram:middle"], -0.35)
-        self.assertEqual(config.exact_weights["scissor_bigram:index"], -0.18)
-        self.assertEqual(config.exact_weights["scissor_bigram:middle-index:reach"], -0.18)
-        self.assertEqual(config.exact_weights["lateral_stretch_bigram:curl"], -0.25)
-        self.assertEqual(config.exact_weights["lateral_stretch_bigram:curl:ring-index"], -0.15)
-        self.assertEqual(config.exact_weights["lateral_stretch_bigram:reach"], -0.4)
-        self.assertEqual(config.exact_weights["redirect_involvement:pinky"], -0.95)
-        self.assertEqual(config.exact_weights["redirect_involvement:ring"], -0.45)
+        self.assertNotIn("finger_travel:left_pinky", config.exact_weights)
+        self.assertEqual(config.exact_weights["scissor_bigram:pinky"], -0.6)
+        self.assertEqual(config.exact_weights["scissor_bigram:ring"], -0.4)
+        self.assertEqual(config.exact_weights["scissor_bigram:middle"], -0.1)
+        self.assertNotIn("scissor_bigram:index", config.exact_weights)
+        self.assertEqual(config.exact_weights["scissor_bigram:middle-index:reach"], -0.2)
+        self.assertNotIn("lateral_stretch_bigram:curl", config.exact_weights)
+        self.assertNotIn("lateral_stretch_bigram:curl:ring-index", config.exact_weights)
+        self.assertEqual(config.exact_weights["lateral_stretch_bigram:reach"], -0.1)
+        self.assertEqual(config.exact_weights["redirect_involvement:pinky"], -0.75)
+        self.assertEqual(config.exact_weights["redirect_involvement:ring"], -0.8)
 
     def test_same_finger_and_scissor_metadata_are_reported(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
@@ -139,7 +160,7 @@ class AnalysisTests(unittest.TestCase):
 
         bucket = "scissor_bigram:ring"
         self.assertIn(bucket, result.buckets)
-        self.assertEqual(result.buckets[bucket].weight, -0.75)
+        self.assertEqual(result.buckets[bucket].weight, -0.4)
 
     def test_exact_roll_override_applies_to_bad_outer_roll(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
@@ -148,7 +169,7 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         bucket = result.buckets["outward_roll_bigram:same_row:flat:pinky-ring"]
-        self.assertEqual(bucket.weight, -0.6)
+        self.assertEqual(bucket.weight, -0.12)
 
     def test_exact_roll_override_is_mirrored_on_right_hand(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
@@ -157,17 +178,17 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         bucket = result.buckets["outward_roll_bigram:same_row:flat:pinky-ring"]
-        self.assertEqual(bucket.weight, -0.6)
+        self.assertEqual(bucket.weight, -0.12)
 
-    def test_sus_roll_bucket_exists_for_outer_outroll_pair(self) -> None:
+    def test_bad_outward_roll_bucket_exists_for_outer_outroll_pair(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
         config = load_config(DEFAULT_CONFIG)
         corpus = build_corpus_stats("po", max_skip_distance=config.max_skip_distance)
         result = analyze_layout(layout, corpus, config)
 
-        bucket = "sus_roll_bigram:same_row:flat:pinky-ring"
+        bucket = "bad_outward_roll_bigram:same_row:flat:pinky-ring"
         self.assertIn(bucket, result.buckets)
-        self.assertEqual(result.buckets[bucket].weight, -0.28)
+        self.assertEqual(result.buckets[bucket].weight, -0.18)
 
     def test_prefix_override_applies_to_family_bucket(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
@@ -176,7 +197,7 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         bucket = result.buckets["same_finger_bigram:ring"]
-        self.assertEqual(bucket.weight, -3.9)
+        self.assertEqual(bucket.weight, -2.2)
 
     def test_middle_index_reach_scissor_override_applies(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
@@ -185,7 +206,36 @@ class AnalysisTests(unittest.TestCase):
         result = analyze_layout(layout, corpus, config)
 
         bucket = result.buckets["scissor_bigram:middle-index:reach"]
-        self.assertEqual(bucket.weight, -0.18)
+        self.assertEqual(bucket.weight, -0.2)
+
+    def test_scissor_weighting_favors_verticality_over_horizontal_span(self) -> None:
+        narrow = (
+            Key("narrow-middle", 0, 2, "left", "left_middle"),
+            Key("narrow-index", 2, 3, "left", "left_index"),
+        )
+        wide = (
+            Key("wide-middle", 0, 2, "left", "left_middle"),
+            Key("wide-index", 2, 4, "left", "left_index"),
+        )
+        shallow = (
+            Key("shallow-middle", 0, 2, "left", "left_middle"),
+            Key("shallow-index", 1, 3, "left", "left_index"),
+        )
+
+        self.assertGreater(_scissor_distance_factor(*narrow), _scissor_distance_factor(*wide))
+        self.assertGreater(_scissor_distance_factor(*narrow), _scissor_distance_factor(*shallow))
+
+    def test_skip_scissor_weighting_uses_same_distance_shape(self) -> None:
+        narrow = (
+            Key("narrow-middle", 0, 2, "right", "right_middle"),
+            Key("narrow-index", 2, 3, "right", "right_index"),
+        )
+        wide = (
+            Key("wide-middle", 0, 2, "right", "right_middle"),
+            Key("wide-index", 2, 4, "right", "right_index"),
+        )
+
+        self.assertGreater(_scissor_distance_factor(*narrow), _scissor_distance_factor(*wide))
 
     def test_redirect_involvement_weights_exist(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")

@@ -1,0 +1,9 @@
+name = "Rthands"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+x l c w v   j f o u .
+n r s t d   y h a e i
+q z g m b   k p ' ; ,
+"""

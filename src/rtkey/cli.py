@@ -14,9 +14,10 @@ from rtkey.benchmarks import (
     normalize_metric_name,
     parse_benchmark_filter,
     select_benchmark_entries,
+    select_home_row_entries,
 )
 from rtkey.config import load_config
-from rtkey.corpus import load_corpus
+from rtkey.corpus import load_corpus, load_corpus_for_chars
 from rtkey.generator import generate_layouts
 from rtkey.inspectors import (
     collect_lsb_sections,
@@ -26,7 +27,7 @@ from rtkey.inspectors import (
     collect_sfb_sections,
     collect_sfs_sections,
 )
-from rtkey.layouts import load_layout
+from rtkey.layouts import MOVABLE_BLANK, load_layout
 from rtkey.reporting import (
     render_analysis_json,
     render_analysis_text,
@@ -63,7 +64,15 @@ def build_parser() -> argparse.ArgumentParser:
         dest="filters",
         action="append",
         nargs="+",
-        help='Filter layouts by metric, for example --filter "sfb < 3" or --filter sfb "<" 3. Repeatable.',
+        help=(
+            'Filter layouts by metric, for example --filter "sfb < 3", '
+            '--filter sfb "<" 3, or PowerShell-safe --filter sfb le 3. Repeatable.'
+        ),
+    )
+    top.add_argument(
+        "--hr",
+        action="store_true",
+        help="Show the top scoring representative for each distinct home row.",
     )
 
     scissors = subparsers.add_parser("scissors", help="Show the most common scissor bigrams for a layout.")
@@ -141,12 +150,20 @@ def main(argv: list[str] | None = None) -> int:
             all_entries = compute_benchmark_entries(corpus, config)
             sort_metric = normalize_metric_name(args.sort)
             filters = [parse_benchmark_filter(raw_filter) for raw_filter in (args.filters or [])]
-            entries = select_benchmark_entries(
-                all_entries,
-                sort_metric=sort_metric,
-                filters=filters,
-                limit=args.limit,
-            )
+            if args.hr:
+                entries = select_home_row_entries(
+                    all_entries,
+                    sort_metric=sort_metric,
+                    filters=filters,
+                    limit=args.limit,
+                )
+            else:
+                entries = select_benchmark_entries(
+                    all_entries,
+                    sort_metric=sort_metric,
+                    filters=filters,
+                    limit=args.limit,
+                )
             print(
                 render_top_layouts(
                     [
@@ -160,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
                     corpus_label=corpus_path.stem,
                     sort_metric=sort_metric,
                     filters=[format_benchmark_filter(filter_spec) for filter_spec in filters],
+                    home_rows=args.hr,
                 )
             )
             return 0
@@ -202,7 +220,16 @@ def main(argv: list[str] | None = None) -> int:
             locked = args.pins if args.pins is not None else args.locked
             layout = load_layout(layout_path)
             config = load_config(config_path)
-            corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
+            letter_count = sum(1 for char in layout.char_to_position if char.isalpha())
+            if letter_count == 0:
+                allowed_chars = set(layout.position_to_char.values()) - {MOVABLE_BLANK}
+                corpus = load_corpus_for_chars(
+                    corpus_path,
+                    allowed_chars,
+                    max_skip_distance=config.max_skip_distance,
+                )
+            else:
+                corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
             generated = generate_layouts(
                 layout,
                 corpus,

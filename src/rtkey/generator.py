@@ -6,9 +6,9 @@ import random
 
 from rtkey.analyzer import analyze_layout
 from rtkey.corpus import CorpusStats
-from rtkey.geometry import get_geometry
-from rtkey.layouts import build_layout
-from rtkey.models import AnalyzerConfig, GeneratedLayout, Layout
+from rtkey.geometry import finger_travel_distance, get_geometry
+from rtkey.layouts import MOVABLE_BLANK, build_layout
+from rtkey.models import AnalyzerConfig, GeneratedLayout, GenerationResult, Layout
 from rtkey.patterns import (
     buckets_for_key_bigram,
     buckets_for_key_skipgram,
@@ -75,14 +75,10 @@ class _SearchObjective:
         trigram_precision: int | None,
     ) -> None:
         geometry = get_geometry(layout.geometry)
-        supported_positions = set(layout.char_to_position.values())
+        supported_positions = set(layout.position_to_char)
 
         self.base_layout = layout
-        self.fixed_position_to_char = {
-            position: char
-            for position, char in layout.position_to_char.items()
-            if position not in supported_positions
-        }
+        self.fixed_position_to_char: dict[str, str] = {}
         self.positions = [
             position
             for row in geometry.rows
@@ -91,27 +87,20 @@ class _SearchObjective:
         ]
         self.position_index_by_id = {position: index for index, position in enumerate(self.positions)}
         self.keys = [geometry.keys[position] for position in self.positions]
-        self.chars = [layout.position_to_char[position] for position in self.positions]
-        self.char_index_by_char = {char: index for index, char in enumerate(self.chars)}
+        self.display_chars = [layout.position_to_char[position] for position in self.positions]
+        self.chars = list(range(len(self.positions)))
+        self.char_index_by_char = {
+            char: self.position_index_by_id[position]
+            for char, position in layout.char_to_position.items()
+            if char != MOVABLE_BLANK and position in self.position_index_by_id
+        }
         self.score_offset = config.score_offset
-        self.fingers = sorted({_mirrored_finger_name(key.finger) for key in self.keys})
-        self.finger_index_by_name = {finger: index for index, finger in enumerate(self.fingers)}
-        self.position_finger_indices = [
-            self.finger_index_by_name[_mirrored_finger_name(key.finger)]
-            for key in self.keys
-        ]
-
         supported_chars = set(self.char_index_by_char)
         total_unigrams = sum(
             count
             for char, count in corpus.unigrams.items()
             if char in supported_chars
         )
-        self.total_unigrams = total_unigrams
-        self.finger_overload_weights = [
-            resolve_weight(f"finger_overload_unigram:{finger}", config)
-            for finger in self.fingers
-        ]
         total_bigrams = sum(
             count
             for pair, count in corpus.bigrams.items()
@@ -213,7 +202,13 @@ class _SearchObjective:
             return scores
         for position_index, key in enumerate(self.keys):
             scores[position_index] = _bucket_score(
-                [f"position_usage_unigram:{key.id}"],
+                [
+                    f"position_usage:{key.id}",
+                    (
+                        f"finger_travel:{_mirrored_finger_name(key.finger)}",
+                        finger_travel_distance(key),
+                    ),
+                ],
                 config,
                 denominator,
             )
@@ -287,20 +282,12 @@ class _SearchObjective:
         pos_by_char = [0 for _ in self.chars]
         for position_index, char_index in enumerate(signature):
             pos_by_char[char_index] = position_index
-        return self.score_mapping(pos_by_char, self.finger_loads_for_mapping(pos_by_char))
+        return self.score_mapping(pos_by_char)
 
-    def finger_loads_for_mapping(self, pos_by_char: list[int]) -> list[int]:
-        finger_loads = [0 for _ in self.fingers]
-        for entry in self.unigram_entries:
-            finger_index = self.position_finger_indices[pos_by_char[entry.char_index]]
-            finger_loads[finger_index] += entry.count
-        return finger_loads
-
-    def score_mapping(self, pos_by_char: list[int], finger_loads: list[int] | None = None) -> float:
+    def score_mapping(self, pos_by_char: list[int]) -> float:
         total = self.score_offset
         for entry in self.unigram_entries:
             total += entry.count * self.unigram_scores[pos_by_char[entry.char_index]]
-        total += self._finger_overload_score(finger_loads or self.finger_loads_for_mapping(pos_by_char))
         for entry in self.bigram_entries:
             total += entry.count * self.bigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]]
         for entry in self.skipgram_entries:
@@ -313,7 +300,6 @@ class _SearchObjective:
         self,
         signature: list[int],
         pos_by_char: list[int],
-        finger_loads: list[int],
         first_pos: int,
         second_pos: int,
     ) -> float:
@@ -330,20 +316,6 @@ class _SearchObjective:
             return 0.0
 
         delta = 0.0
-        first_finger = self.position_finger_indices[first_pos]
-        second_finger = self.position_finger_indices[second_pos]
-        if first_finger != second_finger:
-            first_count = self.char_unigram_counts[first_char]
-            second_count = self.char_unigram_counts[second_char]
-            old_first = finger_loads[first_finger]
-            old_second = finger_loads[second_finger]
-            new_first = old_first - first_count + second_count
-            new_second = old_second - second_count + first_count
-            delta += self._single_finger_overload_score(first_finger, new_first)
-            delta -= self._single_finger_overload_score(first_finger, old_first)
-            delta += self._single_finger_overload_score(second_finger, new_second)
-            delta -= self._single_finger_overload_score(second_finger, old_second)
-
         for entry_index in affected.unigram_indices:
             entry = self.unigram_entries[entry_index]
             old_score = self.unigram_scores[pos_by_char[entry.char_index]]
@@ -387,21 +359,10 @@ class _SearchObjective:
 
         return delta
 
-    def _single_finger_overload_score(self, finger_index: int, load: int | float) -> float:
-        if self.total_unigrams == 0:
-            return 0.0
-        return (load / self.total_unigrams) * self.finger_overload_weights[finger_index]
-
-    def _finger_overload_score(self, finger_loads: list[int]) -> float:
-        return sum(
-            self._single_finger_overload_score(finger_index, load)
-            for finger_index, load in enumerate(finger_loads)
-        )
-
     def to_layout(self, signature: tuple[int, ...], *, name: str) -> Layout:
         position_to_char = dict(self.fixed_position_to_char)
         for position_index, char_index in enumerate(signature):
-            position_to_char[self.positions[position_index]] = self.chars[char_index]
+            position_to_char[self.positions[position_index]] = self.display_chars[char_index]
         return build_layout(
             name=name,
             geometry_name=self.base_layout.geometry,
@@ -493,7 +454,7 @@ def generate_layouts(
     top_n: int = 3,
     seed: int | None = None,
     trigram_precision: int | None = 1000,
-) -> list[GeneratedLayout]:
+) -> GenerationResult:
     if steps <= 0:
         raise ValueError("Generation steps must be greater than zero.")
     if restarts <= 0:
@@ -526,6 +487,7 @@ def generate_layouts(
 
     rng = random.Random(seed)
     results: dict[tuple[int, ...], float] = {}
+    tested_signatures: set[tuple[int, ...]] = set()
     exact_score_cache_key_base = (
         _layout_cache_key(base_layout),
         id(corpus),
@@ -533,16 +495,20 @@ def generate_layouts(
     )
     base_signature = objective.base_signature()
     results[base_signature] = objective.score_signature(base_signature)
+    tested_signatures.add(base_signature)
 
     if not possible_swaps:
         result = analyze_layout(base_layout, corpus, config)
         _EXACT_LAYOUT_SCORE_CACHE[(exact_score_cache_key_base, base_signature)] = result.total_score
-        return [
-            GeneratedLayout(
-                layout=objective.to_layout(base_signature, name=f"{base_layout.name}_gen_1"),
-                score=result.total_score,
-            )
-        ]
+        return GenerationResult(
+            entries=[
+                GeneratedLayout(
+                    layout=objective.to_layout(base_signature, name=f"{base_layout.name}_gen_1"),
+                    score=result.total_score,
+                )
+            ],
+            distinct_layouts_tested=len(tested_signatures),
+        )
 
     for restart_index in range(restarts):
         signature = list(base_signature)
@@ -551,20 +517,20 @@ def generate_layouts(
             rng.shuffle(shuffled_chars)
             for position_index, char_index in zip(unlocked_positions, shuffled_chars, strict=True):
                 signature[position_index] = char_index
+        tested_signatures.add(tuple(signature))
         pos_by_char = [0 for _ in objective.chars]
         for position_index, char_index in enumerate(signature):
             pos_by_char[char_index] = position_index
-        finger_loads = objective.finger_loads_for_mapping(pos_by_char)
-        current_score = objective.score_mapping(pos_by_char, finger_loads)
+        current_score = objective.score_mapping(pos_by_char)
 
         best_signature = signature[:]
         best_pos_by_char = pos_by_char[:]
-        best_finger_loads = finger_loads[:]
         best_score = current_score
 
         for step_index in range(steps):
             first_pos, second_pos = possible_swaps[rng.randrange(len(possible_swaps))]
-            delta = objective.swap_delta(signature, pos_by_char, finger_loads, first_pos, second_pos)
+            tested_signatures.add(_swapped_signature(signature, first_pos, second_pos))
+            delta = objective.swap_delta(signature, pos_by_char, first_pos, second_pos)
             if delta >= 0.0 or _accept_worse_move(
                 delta=delta,
                 step_index=step_index,
@@ -574,9 +540,6 @@ def generate_layouts(
                 _apply_swap(
                     signature,
                     pos_by_char,
-                    finger_loads,
-                    objective.char_unigram_counts,
-                    objective.position_finger_indices,
                     first_pos,
                     second_pos,
                 )
@@ -584,16 +547,15 @@ def generate_layouts(
                 if current_score > best_score + _EPSILON:
                     best_signature = signature[:]
                     best_pos_by_char = pos_by_char[:]
-                    best_finger_loads = finger_loads[:]
                     best_score = current_score
 
         improved_signature, improved_score = _greedy_improve(
             objective,
             best_signature,
             best_pos_by_char,
-            best_finger_loads,
             best_score,
             possible_swaps,
+            tested_signatures,
         )
         signature_key = tuple(improved_signature)
         previous_score = results.get(signature_key)
@@ -622,23 +584,45 @@ def generate_layouts(
             tuple(entry.layout.position_to_char.get(position, "") for position in objective.positions),
         )
     )
-    return [
-        GeneratedLayout(
-            layout=build_layout(
-                name=f"{base_layout.name}_gen_{rank}",
-                geometry_name=entry.layout.geometry,
-                position_to_char=entry.layout.position_to_char,
-            ),
-            score=entry.score,
-        )
-        for rank, entry in enumerate(generated[:top_n], start=1)
-    ]
+    unique_generated: list[GeneratedLayout] = []
+    seen_layouts: set[tuple[tuple[str, str], ...]] = set()
+    for entry in generated:
+        layout_key = tuple(sorted(entry.layout.position_to_char.items()))
+        if layout_key in seen_layouts:
+            continue
+        seen_layouts.add(layout_key)
+        unique_generated.append(entry)
+    return GenerationResult(
+        entries=[
+            GeneratedLayout(
+                layout=build_layout(
+                    name=f"{base_layout.name}_gen_{rank}",
+                    geometry_name=entry.layout.geometry,
+                    position_to_char=entry.layout.position_to_char,
+                ),
+                score=entry.score,
+            )
+            for rank, entry in enumerate(unique_generated[:top_n], start=1)
+        ],
+        distinct_layouts_tested=len(tested_signatures),
+    )
 
 
-def _bucket_score(buckets: list[str], config: AnalyzerConfig, denominator: int) -> float:
+def _bucket_score(
+    buckets: list[str | tuple[str, float]],
+    config: AnalyzerConfig,
+    denominator: int,
+) -> float:
     if denominator == 0:
         return 0.0
-    return sum(resolve_weight(bucket, config) for bucket in buckets) / denominator
+    total = 0.0
+    for bucket in buckets:
+        if isinstance(bucket, tuple):
+            bucket_name, factor = bucket
+            total += resolve_weight(bucket_name, config) * factor
+        else:
+            total += resolve_weight(bucket, config)
+    return total / denominator
 
 
 def _swapped_position(
@@ -659,23 +643,19 @@ def _swapped_position(
 def _apply_swap(
     signature: list[int],
     pos_by_char: list[int],
-    finger_loads: list[int],
-    char_unigram_counts: list[int],
-    position_finger_indices: list[int],
     first_pos: int,
     second_pos: int,
 ) -> None:
     first_char = signature[first_pos]
     second_char = signature[second_pos]
-    first_finger = position_finger_indices[first_pos]
-    second_finger = position_finger_indices[second_pos]
     signature[first_pos], signature[second_pos] = second_char, first_char
     pos_by_char[first_char], pos_by_char[second_char] = second_pos, first_pos
-    if first_finger != second_finger:
-        first_count = char_unigram_counts[first_char]
-        second_count = char_unigram_counts[second_char]
-        finger_loads[first_finger] = finger_loads[first_finger] - first_count + second_count
-        finger_loads[second_finger] = finger_loads[second_finger] - second_count + first_count
+
+
+def _swapped_signature(signature: list[int], first_pos: int, second_pos: int) -> tuple[int, ...]:
+    swapped = list(signature)
+    swapped[first_pos], swapped[second_pos] = swapped[second_pos], swapped[first_pos]
+    return tuple(swapped)
 
 
 def _accept_worse_move(
@@ -699,18 +679,18 @@ def _greedy_improve(
     objective: _SearchObjective,
     signature: list[int],
     pos_by_char: list[int],
-    finger_loads: list[int],
     score: float,
     possible_swaps: list[tuple[int, int]],
+    tested_signatures: set[tuple[int, ...]],
 ) -> tuple[list[int], float]:
     signature = signature[:]
     pos_by_char = pos_by_char[:]
-    finger_loads = finger_loads[:]
     while True:
         best_delta = 0.0
         best_swap: tuple[int, int] | None = None
         for first_pos, second_pos in possible_swaps:
-            delta = objective.swap_delta(signature, pos_by_char, finger_loads, first_pos, second_pos)
+            tested_signatures.add(_swapped_signature(signature, first_pos, second_pos))
+            delta = objective.swap_delta(signature, pos_by_char, first_pos, second_pos)
             if delta > best_delta + _EPSILON:
                 best_delta = delta
                 best_swap = (first_pos, second_pos)
@@ -719,9 +699,6 @@ def _greedy_improve(
         _apply_swap(
             signature,
             pos_by_char,
-            finger_loads,
-            objective.char_unigram_counts,
-            objective.position_finger_indices,
             best_swap[0],
             best_swap[1],
         )

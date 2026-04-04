@@ -35,6 +35,12 @@ class GeneratedLayout:
 
 
 @dataclass(frozen=True)
+class GenerationResult:
+    entries: list[GeneratedLayout]
+    distinct_layouts_tested: int
+
+
+@dataclass(frozen=True)
 class CorpusStats:
     normalized_text: str
     total_chars: int
@@ -58,7 +64,7 @@ class AnalyzerConfig:
 class BucketStat:
     category: str
     bucket: str
-    count: int = 0
+    count: float = 0.0
     frequency: float = 0.0
     weight: float = 0.0
     score: float = 0.0
@@ -73,7 +79,7 @@ class AnalysisResult:
     total_score: float
     category_scores: dict[str, float]
     buckets: dict[str, BucketStat]
-    raw_counts: dict[str, int]
+    raw_counts: dict[str, float]
     raw_frequencies: dict[str, float]
     finger_usage: dict[str, float]
     hand_usage: dict[str, float]

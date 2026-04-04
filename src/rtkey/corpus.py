@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
@@ -20,10 +21,32 @@ def _normalize_char(char: str) -> str:
 
 
 def _corpus_tokens(text: str) -> list[str]:
+    return _tokens_from_text(text, _is_corpus_char)
+
+
+def build_corpus_stats_for_chars(
+    text: str,
+    allowed_chars: set[str],
+    max_skip_distance: int = 1,
+) -> CorpusStats:
+    normalized_allowed = {_normalize_char(char) for char in allowed_chars}
+    if not normalized_allowed:
+        raise ValueError("Allowed character set cannot be empty.")
+
+    return _build_corpus_stats_from_tokens(
+        _tokens_from_text(
+            text,
+            lambda char: _normalize_char(char) in normalized_allowed,
+        ),
+        max_skip_distance=max_skip_distance,
+    )
+
+
+def _tokens_from_text(text: str, include_char: Callable[[str], bool]) -> list[str]:
     tokens: list[str] = []
     current: list[str] = []
     for char in text:
-        if _is_corpus_char(char):
+        if include_char(char):
             current.append(_normalize_char(char))
         elif current:
             tokens.append("".join(current))
@@ -34,7 +57,10 @@ def _corpus_tokens(text: str) -> list[str]:
 
 
 def build_corpus_stats(text: str, max_skip_distance: int = 1) -> CorpusStats:
-    tokens = _corpus_tokens(text)
+    return _build_corpus_stats_from_tokens(_corpus_tokens(text), max_skip_distance=max_skip_distance)
+
+
+def _build_corpus_stats_from_tokens(tokens: list[str], *, max_skip_distance: int) -> CorpusStats:
     normalized = "".join(tokens)
     if not normalized:
         raise ValueError("Corpus does not contain any supported characters after normalization.")
@@ -84,6 +110,39 @@ def load_corpus(path: str | Path, max_skip_distance: int = 1) -> CorpusStats:
     stat = path.stat()
     return _load_corpus_cached(
         str(path),
+        max_skip_distance,
+        stat.st_mtime_ns,
+        stat.st_size,
+    )
+
+
+@lru_cache(maxsize=32)
+def _load_corpus_for_chars_cached(
+    resolved_path: str,
+    allowed_chars: tuple[str, ...],
+    max_skip_distance: int,
+    modified_time_ns: int,
+    file_size: int,
+) -> CorpusStats:
+    del modified_time_ns, file_size
+    text = Path(resolved_path).read_text(encoding="utf-8")
+    return build_corpus_stats_for_chars(
+        text,
+        set(allowed_chars),
+        max_skip_distance=max_skip_distance,
+    )
+
+
+def load_corpus_for_chars(
+    path: str | Path,
+    allowed_chars: set[str],
+    max_skip_distance: int = 1,
+) -> CorpusStats:
+    path = Path(path).resolve()
+    stat = path.stat()
+    return _load_corpus_for_chars_cached(
+        str(path),
+        tuple(sorted(allowed_chars)),
         max_skip_distance,
         stat.st_mtime_ns,
         stat.st_size,

@@ -6,6 +6,7 @@ import re
 
 from rtkey.analyzer import analyze_layout
 from rtkey.corpus import CorpusStats
+from rtkey.geometry import get_geometry
 from rtkey.layouts import load_layout
 from rtkey.models import AnalyzerConfig
 from rtkey.reporting import _compute_compact_summary
@@ -121,6 +122,15 @@ _FILTER_OPERATORS = {
     "!=": lambda left, right: left != right,
 }
 
+_FILTER_OPERATOR_ALIASES = {
+    "lt": "<",
+    "le": "<=",
+    "gt": ">",
+    "ge": ">=",
+    "eq": "=",
+    "ne": "!=",
+}
+
 _FILTER_PATTERN = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*(<=|>=|==|=|!=|<|>)\s*(-?(?:\d+(?:\.\d*)?|\.\d+))\s*$"
 )
@@ -131,6 +141,7 @@ class BenchmarkEntry:
     layout_name: str
     score: float
     summary: dict[str, float]
+    home_row: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -167,6 +178,39 @@ def _layout_dir_snapshot(layout_dir: Path) -> tuple[tuple[str, int], ...]:
     )
 
 
+def _layout_signature(path: Path) -> tuple[tuple[str, str], ...]:
+    layout = load_layout(path)
+    return tuple(sorted(layout.position_to_char.items()))
+
+
+def _dedupe_layout_paths(layout_dir: Path, snapshot: tuple[tuple[str, int], ...]) -> list[Path]:
+    grouped: dict[tuple[tuple[str, str], ...], list[Path]] = {}
+    for file_name, _ in snapshot:
+        path = layout_dir / file_name
+        grouped.setdefault(_layout_signature(path), []).append(path)
+    return [min(paths, key=_layout_name_preference_key) for paths in grouped.values()]
+
+
+def _layout_name_preference_key(path: Path) -> tuple[object, ...]:
+    stem = path.stem.lower()
+    digit_count = sum(char.isdigit() for char in stem)
+    separator_count = stem.count("_") + stem.count("-")
+    vowel_count = sum(char in "aeiou" for char in stem)
+    alpha_count = sum(char.isalpha() for char in stem)
+    return (
+        digit_count,
+        separator_count,
+        -vowel_count,
+        -alpha_count,
+        stem,
+    )
+
+
+def _home_row_signature_for_layout(layout) -> tuple[str, ...]:
+    geometry = get_geometry(layout.geometry)
+    return tuple(layout.position_to_char.get(key_id, ".") for key_id in geometry.rows[1])
+
+
 def normalize_metric_name(metric: str) -> str:
     normalized = metric.strip().lower().replace("-", "_")
     canonical = _METRIC_ALIASES.get(normalized)
@@ -191,8 +235,10 @@ def parse_benchmark_filter(raw_filter: list[str]) -> BenchmarkFilter:
             "Filter must be either a single expression like \"sfb < 3\" or three arguments like sfb '<' 3."
         )
 
+    operator = _FILTER_OPERATOR_ALIASES.get(operator.lower(), operator)
+
     if operator not in _FILTER_OPERATORS:
-        allowed = ", ".join(_FILTER_OPERATORS)
+        allowed = ", ".join([*_FILTER_OPERATORS, *sorted(_FILTER_OPERATOR_ALIASES)])
         raise ValueError(f"Unsupported filter operator '{operator}'. Use one of: {allowed}")
 
     try:
@@ -265,6 +311,31 @@ def select_benchmark_entries(
     return ranked[:limit]
 
 
+def select_home_row_entries(
+    entries: list[BenchmarkEntry],
+    *,
+    sort_metric: str = "score",
+    filters: list[BenchmarkFilter] | None = None,
+    limit: int | None = BENCHMARK_TOP_N,
+) -> list[BenchmarkEntry]:
+    ranked = select_benchmark_entries(
+        entries,
+        sort_metric=sort_metric,
+        filters=filters,
+        limit=None,
+    )
+    selected: list[BenchmarkEntry] = []
+    seen_home_rows: set[tuple[str, ...]] = set()
+    for entry in ranked:
+        if entry.home_row in seen_home_rows:
+            continue
+        seen_home_rows.add(entry.home_row)
+        selected.append(entry)
+        if limit is not None and len(selected) >= limit:
+            break
+    return selected
+
+
 def compute_benchmark_entries(
     corpus: CorpusStats,
     config: AnalyzerConfig,
@@ -283,9 +354,7 @@ def compute_benchmark_entries(
         return cached
 
     entries: list[BenchmarkEntry] = []
-
-    for file_name, _ in snapshot:
-        path = layout_dir / file_name
+    for path in _dedupe_layout_paths(layout_dir, snapshot):
         layout = load_layout(path)
         result = analyze_layout(layout, corpus, config)
         entries.append(
@@ -293,6 +362,7 @@ def compute_benchmark_entries(
                 layout_name=path.name,
                 score=result.total_score,
                 summary=_compute_compact_summary(layout, corpus),
+                home_row=_home_row_signature_for_layout(layout),
             )
         )
 

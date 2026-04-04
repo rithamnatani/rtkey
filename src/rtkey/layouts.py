@@ -7,6 +7,8 @@ from pathlib import Path
 from rtkey.geometry import get_geometry
 from rtkey.models import Layout
 
+MOVABLE_BLANK = "·"
+
 
 def _load_structured_file(path: Path) -> dict:
     if path.suffix == ".json":
@@ -78,8 +80,10 @@ def build_layout(
             seen_chars[char] = position
             char_to_position[char] = position
 
-    if letter_count != 26:
-        raise ValueError(f"Layout must assign exactly 26 letters, got {letter_count}.")
+    if letter_count not in {0, 26}:
+        raise ValueError(
+            f"Layout must assign either exactly 26 letters or no letters, got {letter_count}."
+        )
 
     return Layout(
         name=name,

@@ -9,6 +9,7 @@ from rtkey.benchmarks import (
     normalize_metric_name,
     parse_benchmark_filter,
     select_benchmark_entries,
+    select_home_row_entries,
 )
 from rtkey.config import load_config
 from rtkey.corpus import load_corpus
@@ -108,6 +109,46 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(
             parse_benchmark_filter(["sfb", "<=", "2.5"]),
             BenchmarkFilter(metric="sfb", operator="<=", value=2.5),
+        )
+        self.assertEqual(
+            parse_benchmark_filter(["scs_bad", "le", "2"]),
+            BenchmarkFilter(metric="scs_bad", operator="<=", value=2.0),
+        )
+
+    def test_duplicate_layout_files_are_deduped_by_mapping(self) -> None:
+        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        corpus = load_corpus(
+            REPO_ROOT / "examples" / "corpora" / "e4000.txt",
+            max_skip_distance=config.max_skip_distance,
+        )
+        layout_dir = REPO_ROOT / "tests" / "fixtures" / "_tmp_benchmark_dupes"
+        layout_dir.mkdir(exist_ok=True)
+        try:
+            source = (REPO_ROOT / "examples" / "layouts" / "gallium.toml").read_text(encoding="utf-8")
+            (layout_dir / "alpha.toml").write_text(source, encoding="utf-8")
+            (layout_dir / "beta_v2.toml").write_text(source, encoding="utf-8")
+
+            entries = compute_benchmark_entries(corpus, config, layout_dir=layout_dir)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0].layout_name, "alpha.toml")
+        finally:
+            for path in layout_dir.glob("*.toml"):
+                path.unlink()
+            layout_dir.rmdir()
+
+    def test_home_row_selection_keeps_top_layout_per_home_row(self) -> None:
+        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        corpus = load_corpus(
+            REPO_ROOT / "examples" / "corpora" / "e4000.txt",
+            max_skip_distance=config.max_skip_distance,
+        )
+
+        entries = compute_benchmark_entries(corpus, config)
+        ranked = select_home_row_entries(entries, sort_metric="score", limit=20)
+
+        self.assertEqual(
+            len(ranked),
+            len({entry.home_row for entry in ranked}),
         )
 
 

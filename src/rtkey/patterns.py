@@ -78,6 +78,12 @@ def _distance_factor(first, second) -> int:
     return max(1, abs(first.row - second.row) ** 2)
 
 
+def _scissor_distance_factor(first, second) -> int:
+    row_gap = abs(first.row - second.row)
+    col_gap = max(1, abs(first.col - second.col))
+    return max(1, (row_gap ** 2 + col_gap - 1) // col_gap)
+
+
 def _travel_factor(first, second) -> int:
     row_gap = abs(first.row - second.row)
     col_gap = abs(first.col - second.col)
@@ -108,7 +114,7 @@ def _is_concordant(first, second) -> bool | None:
     return second_height > first_height
 
 
-def _is_sus_roll(first, second) -> bool:
+def _is_bad_outward_roll(first, second) -> bool:
     if first.hand != second.hand or first.finger == second.finger:
         return False
     first_rank = FINGER_RANK[first.finger]
@@ -205,14 +211,14 @@ def buckets_for_key_bigram(first, second) -> list[str]:
     pair_label = _canonical_pair_label(first.finger, second.finger)
     roll_name = "inward_roll_bigram" if inward else "outward_roll_bigram"
     buckets.append(f"{roll_name}:{row_relation}:{direction}:{pair_label}")
-    if _is_sus_roll(first, second):
-        buckets.append(f"sus_roll_bigram:{row_relation}:{direction}:{pair_label}")
+    if _is_bad_outward_roll(first, second):
+        buckets.append(f"bad_outward_roll_bigram:{row_relation}:{direction}:{pair_label}")
 
     if finger_gap == 1 and row_gap > 0:
         _extend_weighted(
             buckets,
             _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
-            _distance_factor(first, second),
+            _scissor_distance_factor(first, second),
         )
         if pair_label == "middle-index" and direction == "reach":
             buckets.append("scissor_bigram:middle-index:reach")
@@ -220,7 +226,7 @@ def buckets_for_key_bigram(first, second) -> list[str]:
         _extend_weighted(
             buckets,
             _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
-            _distance_factor(first, second),
+            _scissor_distance_factor(first, second),
         )
 
     if _is_lateral_stretch_bigram(first, second):
@@ -244,7 +250,7 @@ def buckets_for_key_skipgram(first, second, distance: int) -> list[str]:
             _extend_weighted(
                 buckets,
                 _scissor_finger_buckets(first, second, prefix="skip_scissor_skipgram"),
-                _distance_factor(first, second),
+                _scissor_distance_factor(first, second),
             )
         return buckets
 

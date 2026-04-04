@@ -77,6 +77,8 @@ If you pass an existing full path or explicit relative path, that path is used d
 - `locked` is a compact character string like `"asdf jkl;"`
 - `--pins` is also available if you want to avoid positional ambiguity
 - search uses the top supported trigrams during annealing, then exact-rescores the finalists
+- symbol-only generation layers are supported; use `·` as a movable blank token
+- symbol-only generation filters the corpus down to the layer's own characters so digits and symbols can participate in search
 
 `report [layout] [--corpus ...] [--config ...] [--format text|json] [--verbose]`
 
@@ -103,9 +105,10 @@ Rules:
 
 - one token per physical key
 - `_` or `-` means empty
+- `·` is a movable blank token for symbol-only generation layers
 - letters must be lowercase
 - printable symbols are allowed
-- exactly 26 letters must be assigned
+- analyzer layouts assign exactly 26 letters; generator-only symbol layers may assign no letters
 
 ## Included Layouts
 

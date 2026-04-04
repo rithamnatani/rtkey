@@ -20,6 +20,13 @@ class LayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate character"):
             load_layout(FIXTURES / "layout_duplicate.toml")
 
+    def test_symbol_only_layer_with_movable_blanks_loads(self) -> None:
+        layout = load_layout(FIXTURES / "layer_numbers.toml")
+
+        self.assertEqual(sum(1 for char in layout.char_to_position if char.isalpha()), 0)
+        self.assertEqual(sum(1 for char in layout.position_to_char.values() if char == "·"), 20)
+        self.assertEqual(layout.char_to_position["1"], "q")
+
     def test_example_layouts_load(self) -> None:
         expected_subset = {
             "apt.toml",

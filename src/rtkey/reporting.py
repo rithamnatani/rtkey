@@ -17,13 +17,13 @@ from rtkey.compact import (
     is_lateral_stretch_pair,
     is_redirect,
     is_skip_scissor_pair,
-    is_sus_roll_pair,
+    is_bad_outward_roll_pair,
     pair_direction,
     trigram_roll_direction,
 )
 from rtkey.corpus import CorpusStats
 from rtkey.geometry import get_geometry
-from rtkey.models import AnalysisResult, AnalyzerConfig, GeneratedLayout, Layout
+from rtkey.models import AnalysisResult, AnalyzerConfig, GeneratedLayout, GenerationResult, Layout
 from rtkey.patterns import FINGER_RANK, key_for_char
 
 _HIGHER_IS_BETTER = {
@@ -249,8 +249,8 @@ def render_analysis_text(
                 f"  bad SKSs: {_format_percent(summary['sks_bad'])}%",
                 f"  gap scissors: {_format_percent(summary['gsr'])}% (half: {_format_percent(summary['hgs'])}%)",
                 f"  bad LSBs: {_format_percent(summary['lsb_bad'])}%",
-                "  top sus roll pairs:",
-                *_format_top_counter(debug["top_sus_roll_pairs"]),
+                "  top bad outward roll pairs:",
+                *_format_top_counter(debug["top_bad_outward_roll_pairs"]),
                 "  top bad SFB pairs:",
                 *_format_top_counter(debug["top_bad_sfb_pairs"]),
                 "  top bad SFS skipgrams:",
@@ -287,7 +287,7 @@ def render_analysis_text(
                     include_categories={
                         "inward_roll_bigram",
                         "outward_roll_bigram",
-                        "sus_roll_bigram",
+                        "bad_outward_roll_bigram",
                         "gap_scissor_bigram",
                         "row_change_bigram",
                     },
@@ -300,7 +300,7 @@ def render_analysis_text(
                     include_categories={
                         "inward_roll_bigram",
                         "outward_roll_bigram",
-                        "sus_roll_bigram",
+                        "bad_outward_roll_bigram",
                         "gap_scissor_bigram",
                         "row_change_bigram",
                     },
@@ -345,9 +345,12 @@ def render_top_layouts(
     corpus_label: str | None = None,
     sort_metric: str = "score",
     filters: Sequence[str] | None = None,
+    home_rows: bool = False,
 ) -> str:
     lines = [f"Top Layouts | {corpus_label or 'corpus'}"]
     details: list[str] = []
+    if home_rows:
+        details.append("home_rows")
     if sort_metric != "score":
         details.append(f"sort={sort_metric}")
     if filters:
@@ -367,7 +370,7 @@ def render_top_layouts(
 
 
 def render_generated_layouts(
-    entries: Sequence[GeneratedLayout],
+    generation: GenerationResult,
     *,
     base_layout_name: str,
     corpus_label: str | None = None,
@@ -375,11 +378,12 @@ def render_generated_layouts(
 ) -> str:
     lines = [f"Generated Layouts | {base_layout_name} | {corpus_label or 'corpus'}"]
     lines.append(f"Locked: {locked or '(none)'}")
-    if not entries:
+    lines.append(f"Distinct layouts tested: {generation.distinct_layouts_tested}")
+    if not generation.entries:
         lines.extend(["", "(none)"])
         return "\n".join(lines)
 
-    for index, entry in enumerate(entries, start=1):
+    for index, entry in enumerate(generation.entries, start=1):
         lines.extend(
             [
                 "",
@@ -782,7 +786,7 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
             continue
 
         if hands[0] == hands[1] != hands[2]:
-            if is_sus_roll_pair(keys[0], keys[1]):
+            if is_bad_outward_roll_pair(keys[0], keys[1]):
                 rol_bad += count
             direction = pair_direction(keys[0], keys[1])
             if direction == "in":
@@ -792,7 +796,7 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
             continue
 
         if hands[0] != hands[1] == hands[2]:
-            if is_sus_roll_pair(keys[1], keys[2]):
+            if is_bad_outward_roll_pair(keys[1], keys[2]):
                 rol_bad += count
             direction = pair_direction(keys[1], keys[2])
             if direction == "in":
@@ -940,14 +944,14 @@ def _compute_spacebar_recommendation(layout: Layout, corpus: CorpusStats) -> dic
         if hands[0] == hands[1] != hands[2]:
             hand = hands[0]
             hand_loads[hand] += count * 0.25
-            if is_sus_roll_pair(keys[0], keys[1]):
+            if is_bad_outward_roll_pair(keys[0], keys[1]):
                 hand_loads[hand] += count * 0.15
             continue
 
         if hands[0] != hands[1] == hands[2]:
             hand = hands[1]
             hand_loads[hand] += count * 0.25
-            if is_sus_roll_pair(keys[1], keys[2]):
+            if is_bad_outward_roll_pair(keys[1], keys[2]):
                 hand_loads[hand] += count * 0.15
             continue
 
@@ -1000,7 +1004,7 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
     sfs_trigrams: dict[str, int] = {}
     sfs_skipgrams: dict[str, int] = {}
     bad_sfs_skipgrams: dict[str, int] = {}
-    sus_roll_pairs: dict[str, int] = {}
+    bad_outward_roll_pairs: dict[str, int] = {}
 
     for pair, count in corpus.bigrams.items():
         if any(char not in supported_chars for char in pair):
@@ -1015,8 +1019,8 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
             sfb_pairs[pair] = sfb_pairs.get(pair, 0) + count
             if is_bad_same_finger(first, second):
                 bad_sfb_pairs[pair] = bad_sfb_pairs.get(pair, 0) + count
-        elif is_sus_roll_pair(first, second):
-            sus_roll_pairs[pair] = sus_roll_pairs.get(pair, 0) + count
+        elif is_bad_outward_roll_pair(first, second):
+            bad_outward_roll_pairs[pair] = bad_outward_roll_pairs.get(pair, 0) + count
 
     skipgram_counts = corpus.skipgrams.get(1, {})
     for pair, count in skipgram_counts.items():
@@ -1062,7 +1066,7 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
             total_skipgrams,
         ),
         "repeat_trigram_percent": _to_percent(repeat_trigrams, total_trigrams),
-        "top_sus_roll_pairs": sorted(sus_roll_pairs.items(), key=lambda item: (-item[1], item[0]))[:8],
+        "top_bad_outward_roll_pairs": sorted(bad_outward_roll_pairs.items(), key=lambda item: (-item[1], item[0]))[:8],
         "top_bad_sfb_pairs": sorted(bad_sfb_pairs.items(), key=lambda item: (-item[1], item[0]))[:8],
         "top_bad_sfs_skipgrams": sorted(bad_sfs_skipgrams.items(), key=lambda item: (-item[1], item[0]))[:8],
         "top_sfb_pairs": sorted(sfb_pairs.items(), key=lambda item: (-item[1], item[0]))[:8],

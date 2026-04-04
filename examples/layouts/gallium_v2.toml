@@ -1,9 +1,0 @@
-name = "Gallium Colstag"
-geometry = "wadf_wide_angle_v1"
-
-[positions]
-keys = """
-b l d c v   j f o u ,
-n r t s g   y h a e i
-x q m w z   k p ' ; .
-"""

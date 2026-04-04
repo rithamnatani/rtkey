@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import math
 
 from rtkey.models import Geometry, Key
 
@@ -44,6 +45,30 @@ ROW_DEFINITIONS = {
     ],
 }
 
+FINGER_HOME_COLUMNS = {
+    "left_pinky": 0.0,
+    "left_ring": 1.0,
+    "left_middle": 2.0,
+    "left_index": 3.0,
+    "right_index": 7.0,
+    "right_middle": 8.0,
+    "right_ring": 9.0,
+    "right_pinky": 10.0,
+}
+
+# Finger rest rows come from docs/physical_specs.md:
+# index rests on home, middle/ring bias upward, pinky biases slightly downward.
+FINGER_REST_ROWS = {
+    "left_pinky": 1.18,
+    "left_ring": 0.25,
+    "left_middle": 0.14,
+    "left_index": 1.0,
+    "right_index": 1.0,
+    "right_middle": 0.01,
+    "right_ring": 0.19,
+    "right_pinky": 1.05,
+}
+
 
 @lru_cache(maxsize=1)
 def canonical_geometry() -> Geometry:
@@ -68,3 +93,9 @@ def get_geometry(name: str) -> Geometry:
     if name != "wadf_wide_angle_v1":
         raise ValueError(f"Unsupported geometry '{name}'. Only 'wadf_wide_angle_v1' is available in v1.")
     return canonical_geometry()
+
+
+def finger_travel_distance(key: Key) -> float:
+    home_col = FINGER_HOME_COLUMNS[key.finger]
+    rest_row = FINGER_REST_ROWS[key.finger]
+    return math.hypot(key.col - home_col, key.row - rest_row)

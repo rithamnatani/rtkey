@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from rtkey.geometry import get_geometry
+from rtkey.geometry import finger_travel_distance, get_geometry
 from rtkey.models import AnalysisResult, AnalyzerConfig, BucketStat, CorpusStats, Layout
 from rtkey.patterns import (
     buckets_for_bigram,
@@ -37,9 +37,12 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
         key = geometry.keys[layout.char_to_position[char]]
         finger_counter[key.finger] += count
         hand_counter[key.hand] += count
-        position_bucket = f"position_usage_unigram:{key.id}"
+        position_bucket = f"position_usage:{key.id}"
         bucket_counts[position_bucket] += count
         bucket_patterns.setdefault(position_bucket, set()).add(char)
+        travel_bucket = f"finger_travel:{_mirrored_finger_name(key.finger)}"
+        bucket_counts[travel_bucket] += count * finger_travel_distance(key)
+        bucket_patterns.setdefault(travel_bucket, set()).add(char)
 
     total_bigram_count = 0
     for pair, count in corpus.bigrams.items():
@@ -77,11 +80,6 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
     raw_counts = dict(bucket_counts)
     raw_frequencies: dict[str, float] = {}
     total_score = config.score_offset
-
-    for finger, count in finger_counter.items():
-        bucket = f"finger_overload_unigram:{_mirrored_finger_name(finger)}"
-        bucket_counts[bucket] += count
-        bucket_patterns.setdefault(bucket, set()).add("usage")
 
     for bucket, count in sorted(bucket_counts.items()):
         category = category_from_bucket(bucket)
@@ -140,7 +138,7 @@ def _denominator_for_category(
     total_skipgram_count: int,
     total_trigram_count: int,
 ) -> int:
-    if category.endswith("_unigram"):
+    if category in {"finger_travel", "position_usage"}:
         return total_unigram_count
     if category.endswith("_bigram") or category in {"same_row_adjacent_finger"}:
         return total_bigram_count

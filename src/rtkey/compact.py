@@ -122,7 +122,7 @@ def is_bad_gap_scissor_pair(first, second) -> bool:
     return False
 
 
-def is_sus_roll_pair(first, second) -> bool:
+def is_bad_outward_roll_pair(first, second) -> bool:
     if first.hand != second.hand or first.finger == second.finger:
         return False
     if first.hand == "left":

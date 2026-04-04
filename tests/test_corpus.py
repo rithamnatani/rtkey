@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from rtkey.corpus import build_corpus_stats, load_corpus
+from rtkey.corpus import build_corpus_stats, build_corpus_stats_for_chars, load_corpus
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -32,6 +32,16 @@ class CorpusTests(unittest.TestCase):
     def test_empty_corpus_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "supported characters"):
             build_corpus_stats("1234")
+
+    def test_symbol_specific_corpus_stats_keep_only_requested_chars(self) -> None:
+        stats = build_corpus_stats_for_chars("ab12-3401 cd", {"0", "1", "2", "3", "4"}, max_skip_distance=1)
+
+        self.assertEqual(stats.normalized_text, "123401")
+        self.assertEqual(stats.bigrams["12"], 1)
+        self.assertNotIn("23", stats.bigrams)
+        self.assertEqual(stats.bigrams["34"], 1)
+        self.assertEqual(stats.bigrams["40"], 1)
+        self.assertEqual(stats.bigrams["01"], 1)
 
     def test_fixture_corpus_loads(self) -> None:
         stats = load_corpus(FIXTURES / "corpus.txt", max_skip_distance=1)
