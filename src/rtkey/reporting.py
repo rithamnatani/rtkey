@@ -3,6 +3,24 @@ from __future__ import annotations
 import json
 from typing import Protocol, Sequence
 
+from rtkey.compact import (
+    has_adjacent_same_finger_travel,
+    has_same_finger_repeat,
+    is_alternate,
+    is_bad_gap_scissor_pair,
+    is_bad_lateral_stretch_pair,
+    is_bad_redirect,
+    is_bad_same_finger,
+    is_bad_scissor_pair,
+    is_bad_skip_scissor_pair,
+    is_inward,
+    is_lateral_stretch_pair,
+    is_redirect,
+    is_skip_scissor_pair,
+    is_sus_roll_pair,
+    pair_direction,
+    trigram_roll_direction,
+)
 from rtkey.corpus import CorpusStats
 from rtkey.geometry import get_geometry
 from rtkey.models import AnalysisResult, AnalyzerConfig, Layout
@@ -614,21 +632,21 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
         second = key_for_char(layout, pair[1])
         if pair[0] != pair[1] and first.finger == second.finger:
             sfb += count
-            if _is_bad_same_finger(first, second):
+            if is_bad_same_finger(first, second):
                 sfb_bad += count
         if first.hand == second.hand and first.finger != second.finger:
-            inward = _is_inward(first, second)
+            inward = is_inward(first, second)
             finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
             row_gap = abs(first.row - second.row)
 
-            if _is_lateral_stretch_pair(first, second):
+            if is_lateral_stretch_pair(first, second):
                 lsb += count
-                if _is_bad_lateral_stretch_pair(first, second):
+                if is_bad_lateral_stretch_pair(first, second):
                     lsb_bad += count
 
             if finger_gap == 1 and row_gap > 0:
                 srs += count
-                if _is_bad_scissor_pair(first, second):
+                if is_bad_scissor_pair(first, second):
                     srs_bad += count
                 if inward:
                     srs_in += count
@@ -636,7 +654,7 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
                     srs_out += count
                 if row_gap == 1:
                     hsr += count
-                    if _is_bad_scissor_pair(first, second):
+                    if is_bad_scissor_pair(first, second):
                         hsr_bad += count
                     if inward:
                         hsr_in += count
@@ -644,7 +662,7 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
                         hsr_out += count
             if finger_gap == 2 and row_gap > 0:
                 gsr += count
-                if _is_bad_gap_scissor_pair(first, second):
+                if is_bad_gap_scissor_pair(first, second):
                     gsr_bad += count
                 if inward:
                     gsr_in += count
@@ -652,7 +670,7 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
                     gsr_out += count
                 if row_gap == 1:
                     hgs += count
-                    if _is_bad_gap_scissor_pair(first, second):
+                    if is_bad_gap_scissor_pair(first, second):
                         hgs_bad += count
                     if inward:
                         hgs_in += count
@@ -669,13 +687,13 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
         if pair[0] == pair[1]:
             continue
         if first.finger != second.finger:
-            if _is_skip_scissor_pair(first, second):
+            if is_skip_scissor_pair(first, second):
                 sks += count
-                if _is_bad_skip_scissor_pair(first, second):
+                if is_bad_skip_scissor_pair(first, second):
                     sks_bad += count
             continue
         sfs += count
-        if _is_bad_same_finger(first, second):
+        if is_bad_same_finger(first, second):
             sfs_bad += count
 
     for trigram, count in corpus.trigrams.items():
@@ -696,20 +714,20 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
             elif hands[0] != hands[1] and hands[0] == hands[2]:
                 sfs_alt += count
 
-        if trigram[0] != trigram[2] and _is_skip_scissor_pair(keys[0], keys[2]):
+        if trigram[0] != trigram[2] and is_skip_scissor_pair(keys[0], keys[2]):
             if hands[0] == hands[1] == hands[2]:
                 sks_red += count
             elif hands[0] != hands[1] and hands[0] == hands[2]:
                 sks_alt += count
 
-        if _is_alternate(hands) and not _has_same_finger_repeat(fingers):
+        if is_alternate(hands) and not has_same_finger_repeat(fingers):
             alt += count
             continue
 
         if hands[0] == hands[1] != hands[2]:
-            if _is_sus_roll_pair(keys[0], keys[1]):
+            if is_sus_roll_pair(keys[0], keys[1]):
                 rol_bad += count
-            direction = _pair_direction(keys[0], keys[1])
+            direction = pair_direction(keys[0], keys[1])
             if direction == "in":
                 roll_in += count
             elif direction == "out":
@@ -717,9 +735,9 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
             continue
 
         if hands[0] != hands[1] == hands[2]:
-            if _is_sus_roll_pair(keys[1], keys[2]):
+            if is_sus_roll_pair(keys[1], keys[2]):
                 rol_bad += count
-            direction = _pair_direction(keys[1], keys[2])
+            direction = pair_direction(keys[1], keys[2])
             if direction == "in":
                 roll_in += count
             elif direction == "out":
@@ -727,13 +745,13 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
             continue
 
         if len(set(hands)) == 1:
-            if _has_same_finger_repeat(fingers):
+            if has_same_finger_repeat(fingers):
                 continue
-            redirect = _is_redirect(ranks)
-            roll_dir = _trigram_roll_direction(ranks, fingers)
+            redirect = is_redirect(ranks)
+            roll_dir = trigram_roll_direction(ranks, fingers)
             if redirect:
                 red += count
-                if _is_bad_redirect(keys):
+                if is_bad_redirect(keys):
                     red_bad += count
             elif roll_dir == "in":
                 one_in += count
@@ -826,9 +844,9 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
         second = key_for_char(layout, pair[1])
         if first.finger == second.finger:
             sfb_pairs[pair] = sfb_pairs.get(pair, 0) + count
-            if _is_bad_same_finger(first, second):
+            if is_bad_same_finger(first, second):
                 bad_sfb_pairs[pair] = bad_sfb_pairs.get(pair, 0) + count
-        elif _is_sus_roll_pair(first, second):
+        elif is_sus_roll_pair(first, second):
             sus_roll_pairs[pair] = sus_roll_pairs.get(pair, 0) + count
 
     skipgram_counts = corpus.skipgrams.get(1, {})
@@ -841,7 +859,7 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
         if pair[0] == pair[1] or first.finger != second.finger:
             continue
         sfs_skipgrams[pair] = sfs_skipgrams.get(pair, 0) + count
-        if _is_bad_same_finger(first, second):
+        if is_bad_same_finger(first, second):
             bad_sfs_skipgrams[pair] = bad_sfs_skipgrams.get(pair, 0) + count
         matching_trigrams = [
             trigram
@@ -865,7 +883,7 @@ def _compute_compact_debug(layout: Layout, corpus: CorpusStats) -> dict[str, flo
         if any(char not in supported_chars for char in trigram):
             continue
         fingers = [key_for_char(layout, char).finger for char in trigram]
-        if _has_adjacent_same_finger_travel(trigram, fingers):
+        if has_adjacent_same_finger_travel(trigram, fingers):
             sfb_trigram_family[trigram] = sfb_trigram_family.get(trigram, 0) + count
 
     return {
@@ -889,159 +907,6 @@ def _to_percent(value: int, denominator: int) -> float:
     if denominator == 0:
         return 0.0
     return (value / denominator) * 100
-
-
-def _is_inward(first, second) -> bool:
-    if first.hand != second.hand:
-        raise ValueError("Inward/outward classification requires matching hands.")
-    return FINGER_RANK[first.finger] < FINGER_RANK[second.finger]
-
-
-def _pair_direction(first, second) -> str | None:
-    if first.hand != second.hand or first.finger == second.finger:
-        return None
-    return "in" if _is_inward(first, second) else "out"
-
-
-def _is_redirect(ranks: list[int]) -> bool:
-    delta_one = ranks[1] - ranks[0]
-    delta_two = ranks[2] - ranks[1]
-    return delta_one != 0 and delta_two != 0 and (delta_one > 0) != (delta_two > 0)
-
-
-def _trigram_roll_direction(ranks: list[int], fingers: list[str]) -> str | None:
-    if len(set(fingers)) != 3:
-        return None
-    if ranks[0] < ranks[1] < ranks[2]:
-        return "in"
-    if ranks[0] > ranks[1] > ranks[2]:
-        return "out"
-    return None
-
-
-def _uses_outer_finger(keys) -> bool:
-    return any(key.finger.endswith("pinky") or key.finger.endswith("ring") for key in keys)
-
-
-def _is_bad_redirect(keys) -> bool:
-    outer_load = sum(1 for key in keys if key.finger.endswith("pinky") or key.finger.endswith("ring"))
-    return any(key.finger.endswith("pinky") for key in keys) or outer_load >= 2
-
-
-def _is_bad_same_finger(first, second) -> bool:
-    if first.finger != second.finger:
-        return False
-    row_gap = abs(first.row - second.row)
-    col_gap = abs(first.col - second.col)
-    travel_2u = row_gap >= 2 or col_gap >= 2
-    return _uses_outer_finger((first, second)) or travel_2u
-
-
-def _is_bad_scissor_pair(first, second) -> bool:
-    return first.finger.endswith("pinky") or second.finger.endswith("pinky")
-
-
-def _is_lateral_stretch_pair(first, second) -> bool:
-    if first.hand != second.hand or first.finger == second.finger:
-        return False
-
-    stretch_col = 4 if first.hand == "left" else 6
-    if first.col == second.col == stretch_col:
-        return False
-    if first.col == stretch_col:
-        stretch_key = first
-        outer_key = second
-    elif second.col == stretch_col:
-        stretch_key = second
-        outer_key = first
-    else:
-        return False
-
-    if outer_key.finger.endswith("index"):
-        return False
-    if first.hand == "left":
-        return outer_key.col < stretch_col
-    return outer_key.col > stretch_col
-
-
-def _is_bad_lateral_stretch_pair(first, second) -> bool:
-    if not _is_lateral_stretch_pair(first, second):
-        return False
-
-    stretch_key = first if first.col in {4, 6} else second
-    outer_key = second if stretch_key is first else first
-    return (
-        stretch_key.row == 0
-        and outer_key.row == 1
-        and (outer_key.finger.endswith("ring") or outer_key.finger.endswith("pinky"))
-    )
-
-
-def _is_skip_scissor_pair(first, second) -> bool:
-    if first.hand != second.hand or first.finger == second.finger:
-        return False
-    if _is_lateral_stretch_pair(first, second):
-        return False
-
-    finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
-    row_gap = abs(first.row - second.row)
-    return finger_gap in {1, 2} and row_gap > 0
-
-
-def _is_bad_skip_scissor_pair(first, second) -> bool:
-    if not _is_skip_scissor_pair(first, second):
-        return False
-    finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
-    if finger_gap == 1:
-        return _is_bad_scissor_pair(first, second)
-    return _is_bad_gap_scissor_pair(first, second)
-
-
-def _is_bad_gap_scissor_pair(first, second) -> bool:
-    if abs(first.row - second.row) != 1:
-        return False
-
-    # Only treat the explicitly awkward adjacent-row gap shapes as bad:
-    # ring->index upward (e.g. sr / ;i) and pinky->middle downward
-    # (e.g. qd / [l in this repo geometry).
-    if first.finger.endswith("ring") and second.finger.endswith("index"):
-        return second.row < first.row
-    if first.finger.endswith("pinky") and second.finger.endswith("middle"):
-        return second.row > first.row
-    return False
-
-
-def _is_sus_roll_pair(first, second) -> bool:
-    if first.hand != second.hand or first.finger == second.finger:
-        return False
-    if first.hand == "left":
-        outward = FINGER_RANK[first.finger] > FINGER_RANK[second.finger]
-    else:
-        outward = FINGER_RANK[first.finger] < FINGER_RANK[second.finger]
-    if not outward:
-        return False
-    fingers = {first.finger, second.finger}
-    if any(finger.endswith("pinky") for finger in fingers):
-        return True
-    return all(finger.endswith("ring") or finger.endswith("pinky") for finger in fingers)
-
-
-def _is_alternate(hands: list[str]) -> bool:
-    return hands[0] != hands[1] and hands[1] != hands[2] and hands[0] == hands[2]
-
-
-def _has_same_finger_repeat(fingers: list[str]) -> bool:
-    return len(set(fingers)) < len(fingers)
-
-
-def _has_adjacent_same_finger_travel(trigram: str, fingers: list[str]) -> bool:
-    return (
-        fingers[0] == fingers[1]
-        and trigram[0] != trigram[1]
-    ) or (
-        fingers[1] == fingers[2]
-        and trigram[1] != trigram[2]
-    )
 
 
 def _format_percent(value: float) -> str:

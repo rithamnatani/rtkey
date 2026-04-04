@@ -3,21 +3,21 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 
+from rtkey.compact import (
+    has_same_finger_repeat,
+    is_bad_gap_scissor_pair,
+    is_bad_lateral_stretch_pair,
+    is_bad_redirect,
+    is_bad_same_finger,
+    is_bad_scissor_pair,
+    is_bad_skip_scissor_pair,
+    is_lateral_stretch_pair,
+    is_redirect,
+    is_skip_scissor_pair,
+)
 from rtkey.corpus import CorpusStats
 from rtkey.models import Layout
 from rtkey.patterns import FINGER_RANK, key_for_char
-from rtkey.reporting import (
-    _has_same_finger_repeat,
-    _is_bad_lateral_stretch_pair,
-    _is_bad_gap_scissor_pair,
-    _is_bad_redirect,
-    _is_bad_same_finger,
-    _is_bad_scissor_pair,
-    _is_bad_skip_scissor_pair,
-    _is_lateral_stretch_pair,
-    _is_redirect,
-    _is_skip_scissor_pair,
-)
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def collect_sfb_sections(layout: Layout, corpus: CorpusStats) -> list[PatternSec
         if first.finger != second.finger:
             continue
         pairs[pair] += count
-        if _is_bad_same_finger(first, second):
+        if is_bad_same_finger(first, second):
             bad_pairs[pair] += count
 
     return [
@@ -77,7 +77,7 @@ def collect_sfs_sections(layout: Layout, corpus: CorpusStats) -> list[PatternSec
         if first.finger != second.finger:
             continue
         pairs[pair] += count
-        if _is_bad_same_finger(first, second):
+        if is_bad_same_finger(first, second):
             bad_pairs[pair] += count
 
     return [
@@ -99,13 +99,13 @@ def collect_redirect_sections(layout: Layout, corpus: CorpusStats) -> list[Patte
         if len({key.hand for key in keys}) != 1:
             continue
         fingers = [key.finger for key in keys]
-        if _has_same_finger_repeat(fingers):
+        if has_same_finger_repeat(fingers):
             continue
         ranks = [FINGER_RANK[finger] for finger in fingers]
-        if not _is_redirect(ranks):
+        if not is_redirect(ranks):
             continue
         trigrams[trigram] += count
-        if _is_bad_redirect(keys):
+        if is_bad_redirect(keys):
             bad_trigrams[trigram] += count
 
     return [
@@ -125,10 +125,10 @@ def collect_lsb_sections(layout: Layout, corpus: CorpusStats) -> list[PatternSec
         total += count
         first = key_for_char(layout, pair[0])
         second = key_for_char(layout, pair[1])
-        if not _is_lateral_stretch_pair(first, second):
+        if not is_lateral_stretch_pair(first, second):
             continue
         pairs[pair] += count
-        if _is_bad_lateral_stretch_pair(first, second):
+        if is_bad_lateral_stretch_pair(first, second):
             bad_pairs[pair] += count
 
     return [
@@ -152,10 +152,10 @@ def collect_skip_scissor_sections(layout: Layout, corpus: CorpusStats) -> list[P
             continue
         first = key_for_char(layout, pair[0])
         second = key_for_char(layout, pair[1])
-        if not _is_skip_scissor_pair(first, second):
+        if not is_skip_scissor_pair(first, second):
             continue
         pairs[pair] += count
-        if _is_bad_skip_scissor_pair(first, second):
+        if is_bad_skip_scissor_pair(first, second):
             bad_pairs[pair] += count
 
     for trigram, count in corpus.trigrams.items():
@@ -165,7 +165,7 @@ def collect_skip_scissor_sections(layout: Layout, corpus: CorpusStats) -> list[P
             continue
         first = key_for_char(layout, trigram[0])
         third = key_for_char(layout, trigram[2])
-        if not _is_skip_scissor_pair(first, third):
+        if not is_skip_scissor_pair(first, third):
             continue
         hands = [key_for_char(layout, char).hand for char in trigram]
         if hands[0] == hands[1] == hands[2]:
@@ -201,7 +201,7 @@ def collect_scissor_sections(layout: Layout, corpus: CorpusStats) -> list[Patter
         second = key_for_char(layout, pair[1])
         if first.hand != second.hand or first.finger == second.finger:
             continue
-        if _is_lateral_stretch_pair(first, second):
+        if is_lateral_stretch_pair(first, second):
             continue
 
         finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
@@ -210,24 +210,24 @@ def collect_scissor_sections(layout: Layout, corpus: CorpusStats) -> list[Patter
         if finger_gap == 1 and row_gap > 0:
             if row_gap == 1:
                 half_scissors[pair] += count
-                if _is_bad_scissor_pair(first, second):
+                if is_bad_scissor_pair(first, second):
                     bad_scissors[pair] += count
                     bad_half_scissors[pair] += count
             else:
                 full_scissors[pair] += count
-                if _is_bad_scissor_pair(first, second):
+                if is_bad_scissor_pair(first, second):
                     bad_scissors[pair] += count
                     bad_full_scissors[pair] += count
 
         if finger_gap == 2 and row_gap > 0:
             if row_gap == 1:
                 half_gap_scissors[pair] += count
-                if _is_bad_gap_scissor_pair(first, second):
+                if is_bad_gap_scissor_pair(first, second):
                     bad_scissors[pair] += count
                     bad_half_gap_scissors[pair] += count
             else:
                 full_gap_scissors[pair] += count
-                if _is_bad_gap_scissor_pair(first, second):
+                if is_bad_gap_scissor_pair(first, second):
                     bad_scissors[pair] += count
                     bad_full_gap_scissors[pair] += count
 
