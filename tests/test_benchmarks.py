@@ -18,6 +18,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_inqwerted_config_ranks_inqwerted_first(self) -> None:
+        config = load_config(REPO_ROOT / "examples" / "config" / "inqwerted.toml")
+        corpus = load_corpus(
+            REPO_ROOT / "examples" / "corpora" / "mixed.txt",
+            max_skip_distance=config.max_skip_distance,
+        )
+
+        entries = compute_benchmark_entries(corpus, config)
+
+        self.assertGreater(len(entries), 0)
+        self.assertEqual(entries[0].layout_name, "inqwerted.toml")
+
     def test_top_benchmark_entries_are_sorted_and_drive_ranges(self) -> None:
         config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
         corpus = load_corpus(
