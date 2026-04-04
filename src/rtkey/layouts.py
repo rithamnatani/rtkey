@@ -32,6 +32,21 @@ def load_layout(path: str | Path) -> Layout:
     else:
         raise ValueError("Layout must define `positions.keys`, `rows`, or `position_to_char`.")
 
+    return build_layout(
+        name=name,
+        geometry_name=geometry_name,
+        position_to_char=position_to_char,
+    )
+
+
+def build_layout(
+    *,
+    name: str,
+    geometry_name: str,
+    position_to_char: dict[str, str],
+) -> Layout:
+    geometry = get_geometry(geometry_name)
+
     extra_positions = sorted(set(position_to_char) - set(geometry.keys))
     if extra_positions:
         raise ValueError(f"Layout references unknown positions: {', '.join(extra_positions)}")

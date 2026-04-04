@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 from rtkey.models import CorpusStats
@@ -66,7 +67,24 @@ def build_corpus_stats(text: str, max_skip_distance: int = 1) -> CorpusStats:
     )
 
 
-def load_corpus(path: str | Path, max_skip_distance: int = 1) -> CorpusStats:
-    path = Path(path)
-    text = path.read_text(encoding="utf-8")
+@lru_cache(maxsize=32)
+def _load_corpus_cached(
+    resolved_path: str,
+    max_skip_distance: int,
+    modified_time_ns: int,
+    file_size: int,
+) -> CorpusStats:
+    del modified_time_ns, file_size
+    text = Path(resolved_path).read_text(encoding="utf-8")
     return build_corpus_stats(text, max_skip_distance=max_skip_distance)
+
+
+def load_corpus(path: str | Path, max_skip_distance: int = 1) -> CorpusStats:
+    path = Path(path).resolve()
+    stat = path.stat()
+    return _load_corpus_cached(
+        str(path),
+        max_skip_distance,
+        stat.st_mtime_ns,
+        stat.st_size,
+    )

@@ -15,22 +15,31 @@ Then run commands like:
 
 ```powershell
 uv run --no-project python -m rtkey.cli analyze
-uv run --no-project python -m rtkey.cli analyze rain.toml
-uv run --no-project python -m rtkey.cli analyze gallium.toml --corpus e6000.txt
-uv run --no-project python -m rtkey.cli analyze whorf.toml --corpus wiki.txt --verbose
-uv run --no-project python -m rtkey.cli show-layout rain.toml
-uv run --no-project python -m rtkey.cli show-corpus --corpus e6000.txt
-uv run --no-project python -m rtkey.cli report semimak.toml --corpus e6000.txt --format json
+uv run --no-project python -m rtkey.cli analyze rain
+uv run --no-project python -m rtkey.cli analyze gallium --corpus e6000
+uv run --no-project python -m rtkey.cli analyze whorf --corpus wiki --verbose
+uv run --no-project python -m rtkey.cli gen rain "asdf jkl;"
+uv run --no-project python -m rtkey.cli show-layout rain
+uv run --no-project python -m rtkey.cli show-corpus --corpus e6000
+uv run --no-project python -m rtkey.cli report semimak --corpus e6000 --format json
 ```
 
-This avoids stale installed entrypoints in `.venv` and also keeps `uv` cache writes inside the repo.
+For shorter Windows commands, use the repo-local wrappers:
+
+```powershell
+.\rk.ps1 analyze
+.\rk.ps1 top --corpus mixed
+.\rktest.ps1
+```
+
+These prefer the local `.venv` Python with `PYTHONPATH=src`, and fall back to `uv` with the repo-local cache.
 
 ## Defaults
 
 If you do not pass anything:
 
 - layout: [qwerty.toml](/c:/Users/Admin/projects/rtkey/examples/layouts/qwerty.toml)
-- corpus: [e4000.txt](/c:/Users/Admin/projects/rtkey/examples/corpora/e4000.txt)
+- corpus: [mixed.txt](/c:/Users/Admin/projects/rtkey/examples/corpora/mixed.txt)
 - config: [default.toml](/c:/Users/Admin/projects/rtkey/examples/config/default.toml)
 
 If you pass just a file name, `rtkey` looks in:
@@ -38,6 +47,8 @@ If you pass just a file name, `rtkey` looks in:
 - `examples/layouts`
 - `examples/corpora`
 - `examples/config`
+
+Bare names are resolved automatically, so `rain`, `mixed`, and `default` work without `.toml` / `.txt`.
 
 If you pass an existing full path or explicit relative path, that path is used directly.
 
@@ -57,6 +68,15 @@ If you pass an existing full path or explicit relative path, that path is used d
 
 - prints the compact text report
 - `--verbose` adds debug info, category breakdowns, and exact bucket stats
+
+`gen [layout] [locked] [--corpus ...] [--config ...] [--steps N] [--restarts N] [--trigram-precision N] [--seed N]`
+
+- runs simulated annealing plus a final greedy cleanup pass
+- starts from the input layout and keeps any locked characters on their current keys
+- prints the top 3 generated layouts by analyzer score
+- `locked` is a compact character string like `"asdf jkl;"`
+- `--pins` is also available if you want to avoid positional ambiguity
+- search uses the top supported trigrams during annealing, then exact-rescores the finalists
 
 `report [layout] [--corpus ...] [--config ...] [--format text|json] [--verbose]`
 
@@ -144,10 +164,11 @@ Default `analyze` output includes:
   - `One`
   - `Rtl`
   - `Red`
-  - `SFB`
-  - `SFS`
-  - `Srs`
-  - `HSr`
+- `SFB`
+- `SFS`
+- `Scs`
+- `LSB`
+- `Spc`
 - finger usage
 - hand usage
 
@@ -209,6 +230,12 @@ Run the test suite with:
 $env:UV_CACHE_DIR = "$PWD/.uv-cache"
 $env:PYTHONPATH = "$PWD/src"
 uv run --no-project python -m unittest discover -s tests -v
+```
+
+Or on Windows:
+
+```powershell
+.\rktest.ps1
 ```
 
 ## Project Notes

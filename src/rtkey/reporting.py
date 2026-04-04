@@ -23,7 +23,7 @@ from rtkey.compact import (
 )
 from rtkey.corpus import CorpusStats
 from rtkey.geometry import get_geometry
-from rtkey.models import AnalysisResult, AnalyzerConfig, Layout
+from rtkey.models import AnalysisResult, AnalyzerConfig, GeneratedLayout, Layout
 from rtkey.patterns import FINGER_RANK, key_for_char
 
 _HIGHER_IS_BETTER = {
@@ -54,11 +54,10 @@ class _PatternSectionLike(Protocol):
 def render_layout(layout: Layout) -> str:
     geometry = get_geometry(layout.geometry)
     lines = [f"Layout: {layout.name}", f"Geometry: {layout.geometry}"]
+    char_rows = _format_layout_rows(layout)
     for row_index, row in enumerate(geometry.rows):
         split_index = _split_index(row)
-        left = " ".join(layout.position_to_char.get(key, ".") for key in row[:split_index])
-        right = " ".join(layout.position_to_char.get(key, ".") for key in row[split_index:])
-        chars = f"{left}{_row_gap(row_index)}{right}".rstrip()
+        chars = char_rows[row_index]
         finger_left = " | ".join(f"{key}:{geometry.keys[key].finger}" for key in row[:split_index])
         finger_right = " | ".join(f"{key}:{geometry.keys[key].finger}" for key in row[split_index:])
         fingers = f"{finger_left}{_row_gap(row_index)}{finger_right}".rstrip()
@@ -94,6 +93,7 @@ def render_analysis_text(
 ) -> str:
     corpus_label = corpus_label or "corpus"
     summary = _compute_compact_summary(layout, corpus)
+    spacebar = _compute_spacebar_recommendation(layout, corpus)
     debug = _compute_compact_debug(layout, corpus)
 
     lines = [
@@ -223,6 +223,7 @@ def render_analysis_text(
             ),
         ]),
         _format_metric_line("LSB", summary["lsb"], value_key="lsb", bad=summary["lsb_bad"], bad_key="lsb_bad", benchmark_ranges=benchmark_ranges),
+        _format_spacebar_line(spacebar["left"], spacebar["right"]),
         "",
         "Finger usage (%):",
         _format_finger_usage_header(result.finger_usage),
@@ -339,13 +340,53 @@ def render_analysis_json(layout: Layout, result: AnalysisResult) -> str:
 
 
 def render_top_layouts(
-    entries: list[tuple[str, float]],
+    entries: list[tuple[str, float, float | None]],
     *,
     corpus_label: str | None = None,
+    sort_metric: str = "score",
+    filters: Sequence[str] | None = None,
 ) -> str:
-    lines = [f"Top Layouts | {corpus_label or 'corpus'}", ""]
-    for index, (name, score) in enumerate(entries, start=1):
-        lines.append(f"{index:>2}. {name:<24} {score:.6f}")
+    lines = [f"Top Layouts | {corpus_label or 'corpus'}"]
+    details: list[str] = []
+    if sort_metric != "score":
+        details.append(f"sort={sort_metric}")
+    if filters:
+        details.append(f"filter={', '.join(filters)}")
+    if details:
+        lines.append(" | ".join(details))
+    lines.append("")
+    if not entries:
+        lines.append("(none)")
+        return "\n".join(lines)
+    for index, (name, score, metric) in enumerate(entries, start=1):
+        line = f"{index:>2}. {name:<24} {score:.6f}"
+        if sort_metric != "score" and metric is not None:
+            line += f" | {sort_metric.upper()}: {metric:.2f}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def render_generated_layouts(
+    entries: Sequence[GeneratedLayout],
+    *,
+    base_layout_name: str,
+    corpus_label: str | None = None,
+    locked: str | None = None,
+) -> str:
+    lines = [f"Generated Layouts | {base_layout_name} | {corpus_label or 'corpus'}"]
+    lines.append(f"Locked: {locked or '(none)'}")
+    if not entries:
+        lines.extend(["", "(none)"])
+        return "\n".join(lines)
+
+    for index, entry in enumerate(entries, start=1):
+        lines.extend(
+            [
+                "",
+                f"{index:>2}. {entry.layout.name:<24} {entry.score:.6f}",
+                *_format_layout_rows(entry.layout),
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -417,6 +458,17 @@ def _format_layout_heatmap(layout: Layout, corpus: CorpusStats, with_legend: boo
     return lines
 
 
+def _format_layout_rows(layout: Layout) -> list[str]:
+    geometry = get_geometry(layout.geometry)
+    lines: list[str] = []
+    for row_index, row in enumerate(geometry.rows):
+        split_index = _split_index(row)
+        left = " ".join(layout.position_to_char.get(key, ".") for key in row[:split_index])
+        right = " ".join(layout.position_to_char.get(key, ".") for key in row[split_index:])
+        lines.append(f"{left}{_row_gap(row_index)}{right}".rstrip())
+    return lines
+
+
 def _render_colored_token(token: str, corpus: CorpusStats, min_count: int, max_count: int) -> str:
     if len(token) != 1:
         return token
@@ -470,6 +522,11 @@ def _format_metric_line(
             f"{_format_metric_percent(alt, alt_key, benchmark_ranges)})"
         )
     return " ".join(parts)
+
+
+def _format_spacebar_line(left: float, right: float) -> str:
+    preferred = "Left" if left >= right else "Right"
+    return f"Spc: Left {left:.2f} | Right {right:.2f} (Best: {preferred})"
 
 
 def _format_metric_percent(
@@ -816,6 +873,118 @@ def _compute_compact_summary(layout: Layout, corpus: CorpusStats) -> dict[str, f
         "hgs_out": _to_percent(hgs_out, total_bigrams),
         "lsb": _to_percent(lsb, total_bigrams),
         "lsb_bad": _to_percent(lsb_bad, total_bigrams),
+    }
+
+
+def _compute_spacebar_recommendation(layout: Layout, corpus: CorpusStats) -> dict[str, float]:
+    supported_chars = set(layout.char_to_position)
+    hand_loads = {"left": 0.0, "right": 0.0}
+    vowel_loads = {"left": 0, "right": 0}
+    vowels = {"a", "e", "i", "o", "u"}
+
+    for char, count in corpus.unigrams.items():
+        if char not in supported_chars:
+            continue
+        hand = key_for_char(layout, char).hand
+        # Baseline workload: a hand that already types more letters should be less likely to own space.
+        hand_loads[hand] += count * 0.35
+        if char in vowels:
+            vowel_loads[hand] += count
+
+    for pair, count in corpus.bigrams.items():
+        if any(char not in supported_chars for char in pair):
+            continue
+        first = key_for_char(layout, pair[0])
+        second = key_for_char(layout, pair[1])
+        if first.hand != second.hand:
+            continue
+        hand = first.hand
+
+        if pair[0] != pair[1] and first.finger == second.finger:
+            hand_loads[hand] += count * 1.1
+            if is_bad_same_finger(first, second):
+                hand_loads[hand] += count * 0.35
+            continue
+
+        if first.finger == second.finger:
+            continue
+
+        finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
+        row_gap = abs(first.row - second.row)
+
+        if is_lateral_stretch_pair(first, second):
+            hand_loads[hand] += count * 0.35
+            if is_bad_lateral_stretch_pair(first, second):
+                hand_loads[hand] += count * 0.15
+
+        if finger_gap == 1 and row_gap > 0:
+            hand_loads[hand] += count * 0.45
+            if is_bad_scissor_pair(first, second):
+                hand_loads[hand] += count * 0.2
+        elif finger_gap == 2 and row_gap > 0:
+            hand_loads[hand] += count * 0.3
+            if is_bad_gap_scissor_pair(first, second):
+                hand_loads[hand] += count * 0.15
+
+    for trigram, count in corpus.trigrams.items():
+        if any(char not in supported_chars for char in trigram):
+            continue
+        keys = [key_for_char(layout, char) for char in trigram]
+        hands = [key.hand for key in keys]
+        fingers = [key.finger for key in keys]
+        ranks = [FINGER_RANK[finger] for finger in fingers]
+
+        if has_same_finger_repeat(fingers):
+            continue
+
+        if hands[0] == hands[1] != hands[2]:
+            hand = hands[0]
+            hand_loads[hand] += count * 0.25
+            if is_sus_roll_pair(keys[0], keys[1]):
+                hand_loads[hand] += count * 0.15
+            continue
+
+        if hands[0] != hands[1] == hands[2]:
+            hand = hands[1]
+            hand_loads[hand] += count * 0.25
+            if is_sus_roll_pair(keys[1], keys[2]):
+                hand_loads[hand] += count * 0.15
+            continue
+
+        if len(set(hands)) != 1:
+            continue
+
+        hand = hands[0]
+        if is_redirect(ranks):
+            hand_loads[hand] += count * 0.6
+            if is_bad_redirect(keys):
+                hand_loads[hand] += count * 0.2
+            continue
+
+        if trigram_roll_direction(ranks, fingers) in {"in", "out"}:
+            hand_loads[hand] += count * 0.18
+
+    total_chars = max(corpus.total_chars, 1)
+    left_load = hand_loads["left"] / total_chars
+    right_load = hand_loads["right"] / total_chars
+    base_delta = (right_load - left_load) * 1.8
+
+    total_vowels = vowel_loads["left"] + vowel_loads["right"]
+    vowel_bias = 0.0
+    if total_vowels:
+        left_vowel_share = vowel_loads["left"] / total_vowels
+        right_vowel_share = vowel_loads["right"] / total_vowels
+        # Softly prefer the vowel hand for space, unless overall load clearly points the other way.
+        vowel_bias = (left_vowel_share - right_vowel_share) * 0.35
+
+    overload_guard = abs(left_load - right_load)
+    if overload_guard >= 0.09:
+        vowel_bias *= 0.35
+
+    delta = max(-0.45, min(0.45, base_delta + vowel_bias))
+    return {
+        "left": 1.0 + delta,
+        "right": 1.0 - delta,
     }
 
 

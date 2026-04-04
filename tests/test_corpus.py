@@ -37,6 +37,24 @@ class CorpusTests(unittest.TestCase):
         stats = load_corpus(FIXTURES / "corpus.txt", max_skip_distance=1)
         self.assertGreater(stats.total_chars, 0)
 
+    def test_load_corpus_reuses_cached_result_until_file_changes(self) -> None:
+        path = FIXTURES / "_tmp_cached_corpus.txt"
+        try:
+            path.write_text("alpha beta", encoding="utf-8")
+
+            first = load_corpus(path, max_skip_distance=1)
+            second = load_corpus(path, max_skip_distance=1)
+            self.assertIs(first, second)
+
+            path.write_text("alpha beta gamma", encoding="utf-8")
+            third = load_corpus(path, max_skip_distance=1)
+
+            self.assertIsNot(first, third)
+            self.assertGreater(third.total_chars, first.total_chars)
+        finally:
+            if path.exists():
+                path.unlink()
+
     def test_easy_fixture_bigrams_are_hand_checkable(self) -> None:
         stats = load_corpus(FIXTURES / "corpus_easy.txt", max_skip_distance=1)
         self.assertEqual(stats.normalized_text, "ajajaqaq")

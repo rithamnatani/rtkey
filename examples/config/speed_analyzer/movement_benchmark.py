@@ -12,6 +12,36 @@ DATA_PATH = ROOT / "data" / "combo_results.json"
 TEXT_REPORT_PATH = ROOT / "movement_benchmark_report.md"
 JSON_REPORT_PATH = ROOT / "movement_benchmark_report.json"
 
+LAYOUT_RELEVANT_KEYS = {
+    "KeyQ",
+    "KeyW",
+    "KeyE",
+    "KeyR",
+    "KeyT",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "KeyF",
+    "KeyG",
+    "KeyZ",
+    "KeyX",
+    "KeyC",
+    "KeyV",
+    "KeyU",
+    "KeyI",
+    "KeyO",
+    "KeyP",
+    "KeyJ",
+    "KeyK",
+    "KeyL",
+    "Semicolon",
+    "KeyM",
+    "Comma",
+    "Period",
+    "Quote",
+    "Slash",
+}
+
 
 @dataclass(frozen=True)
 class KeyInfo:
@@ -122,6 +152,16 @@ class RedirectMeasurement:
     pingpong: bool
 
 
+def _stats_payload(values: list[float]) -> dict[str, float | int] | None:
+    if not values:
+        return None
+    return {
+        "mean_ms": round(statistics.mean(values), 1),
+        "median_ms": round(statistics.median(values), 1),
+        "count": len(values),
+    }
+
+
 def load_measurements() -> tuple[list[PairMeasurement], int]:
     raw = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     pair_measurements: list[PairMeasurement] = []
@@ -202,6 +242,34 @@ def load_redirect_measurements() -> list[RedirectMeasurement]:
         )
 
     return measurements
+
+
+def filter_pair_measurements(
+    measurements: list[PairMeasurement],
+    *,
+    allowed_keys: set[str] | None = None,
+) -> list[PairMeasurement]:
+    if allowed_keys is None:
+        return measurements
+    return [
+        measurement
+        for measurement in measurements
+        if all(part in allowed_keys for part in measurement.combo_id.split("|"))
+    ]
+
+
+def filter_redirect_measurements(
+    measurements: list[RedirectMeasurement],
+    *,
+    allowed_keys: set[str] | None = None,
+) -> list[RedirectMeasurement]:
+    if allowed_keys is None:
+        return measurements
+    return [
+        measurement
+        for measurement in measurements
+        if all(part in allowed_keys for part in measurement.combo_id.split("|"))
+    ]
 
 
 def robust_mean(values: list[float]) -> float:
@@ -370,29 +438,119 @@ def comparison_payload(summaries: list[CategorySummary]) -> dict[str, object]:
     }
 
 
-def redirect_summary_payload(measurements: list[RedirectMeasurement]) -> dict[str, object]:
-    def summarize(values: list[float]) -> dict[str, float | int] | None:
-        if not values:
+def weight_guidance_payload(summaries: list[CategorySummary]) -> dict[str, object]:
+    by_name = {summary.name: summary for summary in summaries}
+
+    def summary_payload(name: str) -> dict[str, object] | None:
+        summary = by_name.get(name)
+        if summary is None:
             return None
+        baseline = by_name.get("ordinary_alternation")
+        delta_vs_alt = (
+            round(summary.trimmed_pair_mean_ms - baseline.trimmed_pair_mean_ms, 1)
+            if baseline is not None
+            else None
+        )
+        stance = classify_weight_stance(summary.name, delta_vs_alt)
         return {
-            "mean_ms": round(statistics.mean(values), 1),
-            "median_ms": round(statistics.median(values), 1),
-            "count": len(values),
+            "trimmed_pair_mean_ms": round(summary.trimmed_pair_mean_ms, 1),
+            "delta_vs_alternation_ms": delta_vs_alt,
+            "confidence": summary.confidence,
+            "stance": stance["stance"],
+            "reason": stance["reason"],
         }
 
+    groups = {
+        "ordinary_alternation": "ordinary_alternation",
+        "inroll": "ordinary_roll:inroll",
+        "outroll": "ordinary_roll:outroll",
+        "same_row_adjacent_finger": "same_row_adjacent_finger",
+        "lateral_stretch": "lateral_stretch",
+        "scissor_half": "scissor:half",
+        "scissor_full": "scissor:full",
+        "same_finger_inner_plain": "same_finger_repeat:inner:plain",
+        "same_finger_outer_plain": "same_finger_repeat:outer:plain",
+        "same_finger_inner_2u": "same_finger_repeat:inner:2u",
+        "same_finger_outer_2u": "same_finger_repeat:outer:2u",
+    }
+    return {key: summary_payload(name) for key, name in groups.items()}
+
+
+def classify_weight_stance(name: str, delta_vs_alt: float | None) -> dict[str, str]:
+    if delta_vs_alt is None:
+        return {"stance": "unknown", "reason": "Missing alternation baseline."}
+
+    if "same_finger_repeat" in name:
+        if delta_vs_alt >= 180:
+            return {"stance": "strong_penalty", "reason": "Clearly much slower than alternation."}
+        if delta_vs_alt >= 120:
+            return {"stance": "penalty", "reason": "Substantially slower than alternation."}
+        return {"stance": "light_penalty", "reason": "Worse than alternation, but not by an extreme margin."}
+
+    if name == "ordinary_roll:inroll":
+        if delta_vs_alt <= -20:
+            return {"stance": "light_reward_only", "reason": "Faster than alternation, but rewards should stay small."}
+        return {"stance": "neutral_to_light_reward", "reason": "Not slow enough to justify a penalty."}
+
+    if name == "ordinary_roll:outroll":
+        if delta_vs_alt >= 40:
+            return {"stance": "light_penalty", "reason": "Noticeably slower than alternation."}
+        if delta_vs_alt >= 15:
+            return {"stance": "near_neutral", "reason": "Only modestly slower than alternation."}
+        return {"stance": "neutral", "reason": "No strong evidence for reward or penalty."}
+
+    if name == "same_row_adjacent_finger":
+        if delta_vs_alt >= 25:
+            return {"stance": "near_neutral", "reason": "Mixed family; do not reward broadly."}
+        return {"stance": "light_reward_only", "reason": "Slightly favorable at best; keep rewards tiny."}
+
+    if name == "lateral_stretch":
+        if delta_vs_alt >= 30:
+            return {"stance": "light_penalty", "reason": "Some measured cost, but not a disaster family."}
+        if delta_vs_alt >= 0:
+            return {"stance": "near_neutral", "reason": "Only mildly slower than alternation."}
+        return {"stance": "neutral", "reason": "Benchmark does not support a broad harsh penalty."}
+
+    if "scissor:full" in name:
+        if delta_vs_alt >= 120:
+            return {"stance": "strong_penalty", "reason": "Full scissors are severe outliers."}
+        return {"stance": "penalty", "reason": "Full scissors are clearly costly."}
+
+    if "scissor:half" in name:
+        if delta_vs_alt >= 50:
+            return {"stance": "penalty", "reason": "Half scissors are consistently costly."}
+        return {"stance": "light_penalty", "reason": "Half scissors are bad, but not in same tier as full scissors."}
+
+    if delta_vs_alt >= 100:
+        return {"stance": "penalty", "reason": "Clearly slower than alternation."}
+    if delta_vs_alt >= 35:
+        return {"stance": "light_penalty", "reason": "Some real cost, but avoid over-weighting it."}
+    if delta_vs_alt <= -20:
+        return {"stance": "light_reward_only", "reason": "Better than alternation, but rewards should stay small."}
+    return {"stance": "neutral", "reason": "No strong evidence for a large weight."}
+
+
+def redirect_summary_payload(measurements: list[RedirectMeasurement]) -> dict[str, object]:
     involvement: dict[str, list[float]] = defaultdict(list)
     pivot: dict[str, list[float]] = defaultdict(list)
     pre: dict[str, list[float]] = defaultdict(list)
     post: dict[str, list[float]] = defaultdict(list)
     direction: dict[str, list[float]] = defaultdict(list)
     pingpong: dict[str, list[float]] = defaultdict(list)
+    involvement_conditioned: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    pivot_conditioned: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
 
     for measurement in measurements:
         pre_finger, pivot_finger, post_finger = measurement.fingers
+        pinky_group = "with_pinky" if "pinky" in measurement.fingers else "without_pinky"
         involvement[pre_finger].append(measurement.robust_mean_ms)
         involvement[pivot_finger].append(measurement.robust_mean_ms)
         involvement[post_finger].append(measurement.robust_mean_ms)
+        involvement_conditioned[pre_finger][pinky_group].append(measurement.robust_mean_ms)
+        involvement_conditioned[pivot_finger][pinky_group].append(measurement.robust_mean_ms)
+        involvement_conditioned[post_finger][pinky_group].append(measurement.robust_mean_ms)
         pivot[pivot_finger].append(measurement.robust_mean_ms)
+        pivot_conditioned[pivot_finger][pinky_group].append(measurement.robust_mean_ms)
         pre[pre_finger].append(measurement.robust_mean_ms)
         post[post_finger].append(measurement.robust_mean_ms)
         direction[measurement.direction].append(measurement.robust_mean_ms)
@@ -400,12 +558,36 @@ def redirect_summary_payload(measurements: list[RedirectMeasurement]) -> dict[st
 
     return {
         "count": len(measurements),
-        "involvement": {finger: summarize(values) for finger, values in involvement.items()},
-        "pivot": {finger: summarize(values) for finger, values in pivot.items()},
-        "pre": {finger: summarize(values) for finger, values in pre.items()},
-        "post": {finger: summarize(values) for finger, values in post.items()},
-        "direction": {name: summarize(values) for name, values in direction.items()},
-        "pingpong": {name: summarize(values) for name, values in pingpong.items()},
+        "involvement": {finger: _stats_payload(values) for finger, values in involvement.items()},
+        "involvement_conditioned": {
+            finger: {name: _stats_payload(values) for name, values in sorted(groups.items())}
+            for finger, groups in sorted(involvement_conditioned.items())
+        },
+        "pivot": {finger: _stats_payload(values) for finger, values in pivot.items()},
+        "pivot_conditioned": {
+            finger: {name: _stats_payload(values) for name, values in sorted(groups.items())}
+            for finger, groups in sorted(pivot_conditioned.items())
+        },
+        "pre": {finger: _stats_payload(values) for finger, values in pre.items()},
+        "post": {finger: _stats_payload(values) for finger, values in post.items()},
+        "direction": {name: _stats_payload(values) for name, values in direction.items()},
+        "pingpong": {name: _stats_payload(values) for name, values in pingpong.items()},
+    }
+
+
+def report_slice_payload(
+    *,
+    measurements: list[PairMeasurement],
+    redirect_measurements: list[RedirectMeasurement],
+) -> dict[str, object]:
+    summaries = summarize_categories(measurements)
+    return {
+        "bigram_entries": len(measurements),
+        "comparisons": comparison_payload(summaries),
+        "compact_taxonomy": [summary.to_dict() for summary in compact_taxonomy(summaries)],
+        "weight_guidance": weight_guidance_payload(summaries),
+        "redirect_summary": redirect_summary_payload(redirect_measurements),
+        "categories": [summary.to_dict() for summary in summaries],
     }
 
 
@@ -436,10 +618,18 @@ def render_markdown(
     *,
     total_entries: int,
     trigram_entries: int,
-    summaries: list[CategorySummary],
-    comparisons: dict[str, object],
-    redirect_summary: dict[str, object],
+    all_pairs_payload: dict[str, object],
+    layout_relevant_payload: dict[str, object],
 ) -> str:
+    layout_summaries = [
+        CategorySummary(**summary) for summary in layout_relevant_payload["categories"]
+    ]
+    all_summaries = [CategorySummary(**summary) for summary in all_pairs_payload["categories"]]
+    comparisons = layout_relevant_payload["comparisons"]
+    weight_guidance = layout_relevant_payload["weight_guidance"]
+    redirect_summary = layout_relevant_payload["redirect_summary"]
+    all_entries = all_pairs_payload["bigram_entries"]
+    layout_entries = layout_relevant_payload["bigram_entries"]
     lines = [
         "# Movement Benchmark Report",
         "",
@@ -449,15 +639,45 @@ def render_markdown(
         "",
         f"- Bigram entries analyzed: {total_entries}",
         f"- Trigram entries skipped in this report: {trigram_entries}",
+        f"- Layout-relevant bigram entries: {layout_entries}",
+        f"- Extra benchmark-only bigram entries: {all_entries - layout_entries}",
+        "",
+        "The weight guidance below uses the layout-relevant slice so modifiers do not inflate runtime penalties.",
         "",
         "## Compact Taxonomy",
         "",
     ]
-    for summary in compact_taxonomy(summaries):
+    for summary in layout_summaries:
         lines.append(
             f"- `{summary.name}`: {summary.trimmed_pair_mean_ms:.1f}ms, "
             f"{summary.pair_count} pairs, {summary.total_samples} samples, "
             f"confidence={summary.confidence}. {summary.note}"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## All-Measured vs Layout-Relevant",
+            "",
+        ]
+    )
+    for name in (
+        "ordinary_alternation",
+        "ordinary_roll:inroll",
+        "ordinary_roll:outroll",
+        "lateral_stretch",
+        "scissor:half",
+        "scissor:full",
+        "same_finger_repeat:inner:plain",
+        "same_finger_repeat:outer:plain",
+    ):
+        all_summary = next((summary for summary in all_summaries if summary.name == name), None)
+        layout_summary = next((summary for summary in layout_summaries if summary.name == name), None)
+        if all_summary is None or layout_summary is None:
+            continue
+        lines.append(
+            f"- `{name}`: all={all_summary.trimmed_pair_mean_ms:.1f}ms | "
+            f"layout-relevant={layout_summary.trimmed_pair_mean_ms:.1f}ms"
         )
 
     lines.extend(
@@ -470,12 +690,38 @@ def render_markdown(
                 for name, value in comparisons.items()
             ],
             "",
+            "## Weight Guidance",
+            "",
+            "These are score-shaping hints, not direct ms-to-weight conversions.",
+        ]
+    )
+
+    for name, payload in weight_guidance.items():
+        if payload is None:
+            lines.append(f"- `{name}`: n/a")
+            continue
+        lines.append(
+            f"- `{name}`: {payload['trimmed_pair_mean_ms']:.1f}ms, "
+            f"delta_vs_alt={payload['delta_vs_alternation_ms']:.1f}ms, "
+            f"stance={payload['stance']}, confidence={payload['confidence']}. "
+            f"{payload['reason']}"
+        )
+
+    lines.extend(
+        [
+            "",
             "## Category Summaries",
             "",
             "| Category | Trimmed Pair Mean | Pair Mean Spread | Pairs | Samples | Confidence |",
             "| --- | ---: | ---: | ---: | ---: | --- |",
         ]
     )
+    for summary in sorted(layout_summaries, key=lambda item: item.trimmed_pair_mean_ms, reverse=True):
+        lines.append(
+            f"| `{summary.name}` | {summary.trimmed_pair_mean_ms:.1f} | "
+            f"{summary.pair_mean_stddev_ms:.1f} | {summary.pair_count} | "
+            f"{summary.total_samples} | {summary.confidence} |"
+        )
 
     lines.extend(
         [
@@ -492,6 +738,15 @@ def render_markdown(
         if stats:
             lines.append(f"- `{finger}`: mean={stats['mean_ms']}ms, median={stats['median_ms']}ms, n={stats['count']}")
 
+    lines.extend(["", "### Redirect Involvement Conditioned On Pinky Presence", ""])
+    for finger, groups in sorted(redirect_summary["involvement_conditioned"].items()):
+        parts: list[str] = []
+        for name, stats in groups.items():
+            if stats:
+                parts.append(f"{name}: mean={stats['mean_ms']}ms, median={stats['median_ms']}ms, n={stats['count']}")
+        if parts:
+            lines.append(f"- `{finger}`: {' | '.join(parts)}")
+
     lines.extend(["", "### Redirect Roles", ""])
     for section in ("pivot", "pre", "post"):
         lines.append(f"- `{section}`:")
@@ -501,21 +756,23 @@ def render_markdown(
                     f"  {finger}: mean={stats['mean_ms']}ms, median={stats['median_ms']}ms, n={stats['count']}"
                 )
 
+    lines.extend(["", "### Redirect Pivot Conditioned On Pinky Presence", ""])
+    for finger, groups in sorted(redirect_summary["pivot_conditioned"].items()):
+        parts: list[str] = []
+        for name, stats in groups.items():
+            if stats:
+                parts.append(f"{name}: mean={stats['mean_ms']}ms, median={stats['median_ms']}ms, n={stats['count']}")
+        if parts:
+            lines.append(f"- `{finger}`: {' | '.join(parts)}")
+
     lines.extend(["", "### Redirect Direction And Pingpong", ""])
     for section in ("direction", "pingpong"):
         for name, stats in sorted(redirect_summary[section].items()):
             if stats:
                 lines.append(f"- `{section}:{name}`: mean={stats['mean_ms']}ms, median={stats['median_ms']}ms, n={stats['count']}")
 
-    for summary in sorted(summaries, key=lambda item: item.trimmed_pair_mean_ms, reverse=True):
-        lines.append(
-            f"| `{summary.name}` | {summary.trimmed_pair_mean_ms:.1f} | "
-            f"{summary.pair_mean_stddev_ms:.1f} | {summary.pair_count} | "
-            f"{summary.total_samples} | {summary.confidence} |"
-        )
-
     lines.extend(["", "## Slowest Representative Pairs", ""])
-    for summary in sorted(summaries, key=lambda item: item.trimmed_pair_mean_ms, reverse=True)[:12]:
+    for summary in sorted(layout_summaries, key=lambda item: item.trimmed_pair_mean_ms, reverse=True)[:12]:
         lines.append(f"- `{summary.name}`: {', '.join(summary.top_pairs)}")
 
     return "\n".join(lines) + "\n"
@@ -527,16 +784,29 @@ def main() -> int:
 
     measurements, trigram_count = load_measurements()
     redirect_measurements = load_redirect_measurements()
-    summaries = summarize_categories(measurements)
-    comparisons = comparison_payload(summaries)
-    redirect_summary = redirect_summary_payload(redirect_measurements)
+    layout_relevant_measurements = filter_pair_measurements(
+        measurements,
+        allowed_keys=LAYOUT_RELEVANT_KEYS,
+    )
+    layout_relevant_redirects = filter_redirect_measurements(
+        redirect_measurements,
+        allowed_keys=LAYOUT_RELEVANT_KEYS,
+    )
+    all_pairs_payload = report_slice_payload(
+        measurements=measurements,
+        redirect_measurements=redirect_measurements,
+    )
+    layout_relevant_payload = report_slice_payload(
+        measurements=layout_relevant_measurements,
+        redirect_measurements=layout_relevant_redirects,
+    )
 
     report = {
         "bigram_entries": len(measurements),
         "trigram_entries_skipped": trigram_count,
-        "comparisons": comparisons,
-        "redirect_summary": redirect_summary,
-        "categories": [summary.to_dict() for summary in summaries],
+        "layout_relevant_keys": sorted(LAYOUT_RELEVANT_KEYS),
+        "all_pairs": all_pairs_payload,
+        "layout_relevant": layout_relevant_payload,
     }
 
     JSON_REPORT_PATH.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
@@ -544,9 +814,8 @@ def main() -> int:
         render_markdown(
             total_entries=len(measurements),
             trigram_entries=trigram_count,
-            summaries=summaries,
-            comparisons=comparisons,
-            redirect_summary=redirect_summary,
+            all_pairs_payload=all_pairs_payload,
+            layout_relevant_payload=layout_relevant_payload,
         ),
         encoding="utf-8",
     )

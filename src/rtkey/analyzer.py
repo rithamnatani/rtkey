@@ -12,6 +12,10 @@ from rtkey.patterns import (
 from rtkey.scoring import category_from_bucket, resolve_weight
 
 
+def _mirrored_finger_name(finger: str) -> str:
+    return finger.split("_", 1)[1]
+
+
 def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) -> AnalysisResult:
     geometry = get_geometry(layout.geometry)
     supported_chars = set(layout.char_to_position)
@@ -23,14 +27,19 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
     hand_counter: Counter[str] = Counter()
 
     covered_chars = 0
+    total_unigram_count = 0
     for char, count in corpus.unigrams.items():
         if char not in supported_chars:
             continue
         covered_chars += count
+        total_unigram_count += count
         analyzed_counts["unigrams"] += count
         key = geometry.keys[layout.char_to_position[char]]
         finger_counter[key.finger] += count
         hand_counter[key.hand] += count
+        position_bucket = f"position_usage_unigram:{key.id}"
+        bucket_counts[position_bucket] += count
+        bucket_patterns.setdefault(position_bucket, set()).add(char)
 
     total_bigram_count = 0
     for pair, count in corpus.bigrams.items():
@@ -67,12 +76,18 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
     category_scores: Counter[str] = Counter()
     raw_counts = dict(bucket_counts)
     raw_frequencies: dict[str, float] = {}
-    total_score = 0.0
+    total_score = config.score_offset
+
+    for finger, count in finger_counter.items():
+        bucket = f"finger_overload_unigram:{_mirrored_finger_name(finger)}"
+        bucket_counts[bucket] += count
+        bucket_patterns.setdefault(bucket, set()).add("usage")
 
     for bucket, count in sorted(bucket_counts.items()):
         category = category_from_bucket(bucket)
         denominator = _denominator_for_category(
             category=category,
+            total_unigram_count=total_unigram_count,
             total_bigram_count=total_bigram_count,
             total_skipgram_count=total_skipgram_count,
             total_trigram_count=total_trigram_count,
@@ -120,10 +135,13 @@ def _normalize_counter(counter: Counter[str]) -> dict[str, float]:
 def _denominator_for_category(
     *,
     category: str,
+    total_unigram_count: int,
     total_bigram_count: int,
     total_skipgram_count: int,
     total_trigram_count: int,
 ) -> int:
+    if category.endswith("_unigram"):
+        return total_unigram_count
     if category.endswith("_bigram") or category in {"same_row_adjacent_finger"}:
         return total_bigram_count
     if category.endswith("_skipgram"):

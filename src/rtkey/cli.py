@@ -5,9 +5,19 @@ import sys
 from pathlib import Path
 
 from rtkey.analyzer import analyze_layout
-from rtkey.benchmarks import compute_compact_benchmark_ranges, compute_top_benchmark_entries
+from rtkey.benchmarks import (
+    compute_benchmark_entries,
+    compute_compact_benchmark_ranges,
+    compute_top_benchmark_entries,
+    format_benchmark_filter,
+    metric_value,
+    normalize_metric_name,
+    parse_benchmark_filter,
+    select_benchmark_entries,
+)
 from rtkey.config import load_config
 from rtkey.corpus import load_corpus
+from rtkey.generator import generate_layouts
 from rtkey.inspectors import (
     collect_lsb_sections,
     collect_redirect_sections,
@@ -21,6 +31,7 @@ from rtkey.reporting import (
     render_analysis_json,
     render_analysis_text,
     render_corpus,
+    render_generated_layouts,
     render_layout,
     render_pattern_sections,
     render_top_layouts,
@@ -42,6 +53,18 @@ def build_parser() -> argparse.ArgumentParser:
     top.add_argument("--corpus", help="Corpus name or path. Defaults to e4000.txt.")
     top.add_argument("--config", help="Config name or path. Defaults to default.toml.")
     top.add_argument("--limit", type=int, default=15, help="Number of layouts to show. Defaults to 15.")
+    top.add_argument(
+        "--sort",
+        default="score",
+        help="Metric to sort by. Defaults to score. Lower-is-better metrics sort ascending automatically.",
+    )
+    top.add_argument(
+        "--filter",
+        dest="filters",
+        action="append",
+        nargs="+",
+        help='Filter layouts by metric, for example --filter "sfb < 3" or --filter sfb "<" 3. Repeatable.',
+    )
 
     scissors = subparsers.add_parser("scissors", help="Show the most common scissor bigrams for a layout.")
     _add_analysis_arguments(scissors)
@@ -64,6 +87,20 @@ def build_parser() -> argparse.ArgumentParser:
     analyze = subparsers.add_parser("analyze", help="Analyze a layout and print a text report.")
     _add_analysis_arguments(analyze)
     analyze.add_argument("--verbose", action="store_true", help="Include detailed bucket breakdowns.")
+
+    gen = subparsers.add_parser("gen", help="Generate improved layouts with simulated annealing.")
+    _add_analysis_arguments(gen)
+    gen.add_argument("locked", nargs="?", help='Characters to keep fixed, for example "asdf jkl;".')
+    gen.add_argument("--pins", help='Characters to keep fixed, for example "asdf jkl;".')
+    gen.add_argument("--steps", type=int, default=400, help="Annealing steps per restart. Defaults to 400.")
+    gen.add_argument("--restarts", type=int, default=12, help="Restart count. Defaults to 12.")
+    gen.add_argument(
+        "--trigram-precision",
+        type=int,
+        default=1000,
+        help="Top supported trigrams to use during search. Defaults to 1000.",
+    )
+    gen.add_argument("--seed", type=int, help="Optional random seed for reproducible generation.")
 
     report = subparsers.add_parser("report", help="Analyze a layout and render text or JSON.")
     _add_analysis_arguments(report)
@@ -101,11 +138,28 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "top":
             config = load_config(config_path)
             corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
-            entries = compute_top_benchmark_entries(corpus, config, limit=args.limit)
+            all_entries = compute_benchmark_entries(corpus, config)
+            sort_metric = normalize_metric_name(args.sort)
+            filters = [parse_benchmark_filter(raw_filter) for raw_filter in (args.filters or [])]
+            entries = select_benchmark_entries(
+                all_entries,
+                sort_metric=sort_metric,
+                filters=filters,
+                limit=args.limit,
+            )
             print(
                 render_top_layouts(
-                    [(entry.layout_name, entry.score) for entry in entries],
+                    [
+                        (
+                            entry.layout_name,
+                            entry.score,
+                            None if sort_metric == "score" else metric_value(entry, sort_metric),
+                        )
+                        for entry in entries
+                    ],
                     corpus_label=corpus_path.stem,
+                    sort_metric=sort_metric,
+                    filters=[format_benchmark_filter(filter_spec) for filter_spec in filters],
                 )
             )
             return 0
@@ -142,6 +196,34 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
 
+        if args.command == "gen":
+            if args.locked and args.pins:
+                raise ValueError("Pass locked keys either positionally or with --pins, not both.")
+            locked = args.pins if args.pins is not None else args.locked
+            layout = load_layout(layout_path)
+            config = load_config(config_path)
+            corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
+            generated = generate_layouts(
+                layout,
+                corpus,
+                config,
+                locked=locked,
+                steps=args.steps,
+                restarts=args.restarts,
+                top_n=3,
+                seed=args.seed,
+                trigram_precision=args.trigram_precision,
+            )
+            print(
+                render_generated_layouts(
+                    generated,
+                    base_layout_name=layout.name,
+                    corpus_label=corpus_path.stem,
+                    locked=locked,
+                )
+            )
+            return 0
+
         layout = load_layout(layout_path)
         config = load_config(config_path)
         corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
@@ -168,29 +250,45 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 DEFAULT_LAYOUT = "qwerty.toml"
-DEFAULT_CORPUS = "e4000.txt"
+DEFAULT_CORPUS = "mixed.txt"
 DEFAULT_CONFIG = "default.toml"
 
 
 def _resolve_layout_path(value: str | None) -> Path:
-    return _resolve_named_path(value or DEFAULT_LAYOUT, Path("examples/layouts"))
+    return _resolve_named_path(value or DEFAULT_LAYOUT, Path("examples/layouts"), [".toml"])
 
 
 def _resolve_corpus_path(value: str | None) -> Path:
-    return _resolve_named_path(value or DEFAULT_CORPUS, Path("examples/corpora"))
+    return _resolve_named_path(value or DEFAULT_CORPUS, Path("examples/corpora"), [".txt"])
 
 
 def _resolve_config_path(value: str | None) -> Path:
-    return _resolve_named_path(value or DEFAULT_CONFIG, Path("examples/config"))
+    return _resolve_named_path(value or DEFAULT_CONFIG, Path("examples/config"), [".toml", ".tml", ".json"])
 
 
-def _resolve_named_path(value: str, default_dir: Path) -> Path:
+def _resolve_named_path(value: str, default_dir: Path, default_suffixes: list[str]) -> Path:
     candidate = Path(value)
     if candidate.exists():
         return candidate
+
+    if candidate.suffix:
+        expanded = default_dir / candidate
+        if expanded.exists():
+            return expanded
+
     if candidate.anchor or len(candidate.parts) > 1:
         return candidate
-    return default_dir / candidate
+
+    direct = default_dir / candidate
+    if direct.exists():
+        return direct
+
+    for suffix in default_suffixes:
+        suffixed = default_dir / f"{candidate.name}{suffix}"
+        if suffixed.exists():
+            return suffixed
+
+    return default_dir / f"{candidate.name}{default_suffixes[0]}"
 
 
 if __name__ == "__main__":

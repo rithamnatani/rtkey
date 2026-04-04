@@ -31,7 +31,21 @@ $env:PYTHONPATH = "$PWD/src"
 uv run --no-project python -m rtkey.cli analyze
 ```
 
-Do not assume the installed `.venv` entrypoint is current.
+Or on Windows, prefer the repo-local wrappers:
+
+```powershell
+.\rk.ps1 analyze
+.\rktest.ps1
+```
+
+These use the local `.venv` Python with `PYTHONPATH=src`, and only fall back to `uv` if needed. Do not assume the installed `.venv` entrypoint is current.
+
+Current CLI behavior:
+
+- default layout is `qwerty`
+- default corpus is `mixed`
+- default config is `default`
+- bare names like `rain`, `mixed`, and `default` resolve automatically without file extensions
 
 ## Key Source Files
 

@@ -29,6 +29,12 @@ class Layout:
 
 
 @dataclass(frozen=True)
+class GeneratedLayout:
+    layout: Layout
+    score: float
+
+
+@dataclass(frozen=True)
 class CorpusStats:
     normalized_text: str
     total_chars: int
@@ -42,6 +48,8 @@ class CorpusStats:
 class AnalyzerConfig:
     max_skip_distance: int = 1
     report_top_n: int = 8
+    score_offset: float = 0.0
+    skip_multiplier: float = 0.0
     category_weights: dict[str, float] = field(default_factory=dict)
     exact_weights: dict[str, float] = field(default_factory=dict)
 

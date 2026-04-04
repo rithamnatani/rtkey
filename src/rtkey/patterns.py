@@ -26,10 +26,21 @@ FINGER_HOME_HEIGHT = {
     "right_pinky": -0.05,
 }
 
+FINGER_NAME_ORDER = {
+    "pinky": 0,
+    "ring": 1,
+    "middle": 2,
+    "index": 3,
+}
+
 
 def key_for_char(layout: Layout, char: str):
     geometry = get_geometry(layout.geometry)
     return geometry.keys[layout.char_to_position[char]]
+
+
+def _finger_name(finger: str) -> str:
+    return finger.split("_", 1)[1]
 
 
 def _finger_side(finger: str) -> str:
@@ -55,6 +66,37 @@ def _movement_direction(first, second) -> str:
     return "flat"
 
 
+def _canonical_pair_label(first_finger: str, second_finger: str) -> str:
+    names = sorted(
+        [_finger_name(first_finger), _finger_name(second_finger)],
+        key=lambda name: FINGER_NAME_ORDER[name],
+    )
+    return f"{names[0]}-{names[1]}"
+
+
+def _distance_factor(first, second) -> int:
+    return max(1, abs(first.row - second.row) ** 2)
+
+
+def _travel_factor(first, second) -> int:
+    row_gap = abs(first.row - second.row)
+    col_gap = abs(first.col - second.col)
+    return max(1, max(row_gap, col_gap) ** 2)
+
+
+def _extend_weighted(buckets: list[str], additions: list[str], factor: int) -> None:
+    for _ in range(factor):
+        buckets.extend(additions)
+
+
+def _scissor_finger_buckets(first, second, *, prefix: str) -> list[str]:
+    names = sorted(
+        {_finger_name(first.finger), _finger_name(second.finger)},
+        key=lambda name: FINGER_NAME_ORDER[name],
+    )
+    return [f"{prefix}:{name}" for name in names]
+
+
 def _is_concordant(first, second) -> bool | None:
     if first.hand != second.hand or first.finger == second.finger or first.row == second.row:
         return None
@@ -78,10 +120,10 @@ def _is_sus_roll(first, second) -> bool:
     if not outward:
         return False
 
-    fingers = {first.finger, second.finger}
-    if any(finger.endswith("pinky") for finger in fingers):
+    fingers = {_finger_name(first.finger), _finger_name(second.finger)}
+    if "pinky" in fingers:
         return True
-    return all(finger.endswith("ring") or finger.endswith("pinky") for finger in fingers)
+    return fingers <= {"ring", "pinky"}
 
 
 def _is_lateral_stretch_bigram(first, second) -> bool:
@@ -105,6 +147,17 @@ def _is_lateral_stretch_bigram(first, second) -> bool:
     return outer_key.col > stretch_col
 
 
+def _is_gap_scissor_shape(first, second) -> bool:
+    if first.hand != second.hand or _is_lateral_stretch_bigram(first, second):
+        return False
+    names = {_finger_name(first.finger), _finger_name(second.finger)}
+    if names != {"ring", "index"}:
+        return False
+    ring_key = first if _finger_name(first.finger) == "ring" else second
+    index_key = first if _finger_name(first.finger) == "index" else second
+    return index_key.row == 0 and ring_key.row in {1, 2}
+
+
 def _is_skip_scissor_pair(first, second) -> bool:
     if first.hand != second.hand or first.finger == second.finger:
         return False
@@ -113,12 +166,18 @@ def _is_skip_scissor_pair(first, second) -> bool:
 
     finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
     row_gap = abs(first.row - second.row)
-    return finger_gap in {1, 2} and row_gap > 0
+    if finger_gap == 1:
+        return row_gap > 0
+    return finger_gap == 2 and _is_gap_scissor_shape(first, second)
 
 
 def buckets_for_bigram(layout: Layout, pair: str) -> list[str]:
     first = key_for_char(layout, pair[0])
     second = key_for_char(layout, pair[1])
+    return buckets_for_key_bigram(first, second)
+
+
+def buckets_for_key_bigram(first, second) -> list[str]:
     buckets: list[str] = []
 
     if first.hand != second.hand:
@@ -132,10 +191,10 @@ def buckets_for_bigram(layout: Layout, pair: str) -> list[str]:
     row_relation = _row_relation(first.row, second.row)
 
     if first.finger == second.finger:
-        side = _finger_side(first.finger)
-        travel = "2u" if row_gap >= 2 or col_gap >= 2 else "plain"
-        buckets.append(
-            f"same_finger_bigram:{side}:{travel}:{direction}:{row_relation}:{first.finger}"
+        _extend_weighted(
+            buckets,
+            [f"same_finger_bigram:{_finger_name(first.finger)}"],
+            _travel_factor(first, second),
         )
         return buckets
 
@@ -143,37 +202,29 @@ def buckets_for_bigram(layout: Layout, pair: str) -> list[str]:
         inward = FINGER_RANK[first.finger] < FINGER_RANK[second.finger]
     else:
         inward = FINGER_RANK[first.finger] > FINGER_RANK[second.finger]
+    pair_label = _canonical_pair_label(first.finger, second.finger)
     roll_name = "inward_roll_bigram" if inward else "outward_roll_bigram"
-    buckets.append(f"{roll_name}:{row_relation}:{direction}:{first.finger}-{second.finger}")
+    buckets.append(f"{roll_name}:{row_relation}:{direction}:{pair_label}")
     if _is_sus_roll(first, second):
-        buckets.append(f"sus_roll_bigram:{row_relation}:{direction}:{first.finger}-{second.finger}")
-
-    if finger_gap == 1 and row_gap == 0:
-        buckets.append(f"same_row_adjacent_finger:{first.finger}-{second.finger}")
+        buckets.append(f"sus_roll_bigram:{row_relation}:{direction}:{pair_label}")
 
     if finger_gap == 1 and row_gap > 0:
-        scissor_type = "full" if row_gap >= 2 else "half"
-        concordant = _is_concordant(first, second)
-        concordance = "concordant" if concordant else "discordant"
-        buckets.append(
-            f"scissor_bigram:{scissor_type}:{direction}:{concordance}:{first.finger}-{second.finger}"
+        _extend_weighted(
+            buckets,
+            _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
+            _distance_factor(first, second),
         )
-
-    if finger_gap == 2 and row_gap > 0:
-        concordant = _is_concordant(first, second)
-        concordance = "concordant" if concordant else "discordant"
-        buckets.append(
-            f"gap_scissor_bigram:{direction}:{concordance}:{first.finger}-{second.finger}"
+        if pair_label == "middle-index" and direction == "reach":
+            buckets.append("scissor_bigram:middle-index:reach")
+    elif finger_gap == 2 and _is_gap_scissor_shape(first, second):
+        _extend_weighted(
+            buckets,
+            _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
+            _distance_factor(first, second),
         )
 
     if _is_lateral_stretch_bigram(first, second):
-        buckets.append(f"lateral_stretch_bigram:{direction}:{first.finger}-{second.finger}")
-
-    if row_gap > 0:
-        concordant = _is_concordant(first, second)
-        if concordant is not None:
-            concordance = "concordant" if concordant else "discordant"
-            buckets.append(f"row_change_bigram:{concordance}:{direction}:{first.finger}-{second.finger}")
+        buckets.append(f"lateral_stretch_bigram:{direction}:{pair_label}")
 
     return buckets
 
@@ -181,62 +232,57 @@ def buckets_for_bigram(layout: Layout, pair: str) -> list[str]:
 def buckets_for_skipgram(layout: Layout, pair: str, distance: int) -> list[str]:
     first = key_for_char(layout, pair[0])
     second = key_for_char(layout, pair[1])
+    return buckets_for_key_skipgram(first, second, distance)
+
+
+def buckets_for_key_skipgram(first, second, distance: int) -> list[str]:
+    del distance
     buckets: list[str] = []
 
     if first.finger != second.finger:
         if _is_skip_scissor_pair(first, second):
-            direction = _movement_direction(first, second)
-            concordant = _is_concordant(first, second)
-            concordance = "concordant" if concordant else "discordant"
-            buckets.append(
-                f"skip_scissor_skipgram:{direction}:{concordance}:distance={distance}:{first.finger}-{second.finger}"
+            _extend_weighted(
+                buckets,
+                _scissor_finger_buckets(first, second, prefix="skip_scissor_skipgram"),
+                _distance_factor(first, second),
             )
         return buckets
 
-    side = _finger_side(first.finger)
-    travel = "2u" if abs(first.row - second.row) >= 2 or abs(first.col - second.col) >= 2 else "plain"
-    direction = _movement_direction(first, second)
-    row_relation = _row_relation(first.row, second.row)
-    buckets.append(
-        f"same_finger_skipgram:{side}:{travel}:{direction}:{row_relation}:"
-        f"distance={distance}:{first.finger}"
+    _extend_weighted(
+        buckets,
+        [f"same_finger_skipgram:{_finger_name(first.finger)}"],
+        _travel_factor(first, second),
     )
     return buckets
 
 
 def buckets_for_trigram(layout: Layout, trigram: str) -> list[str]:
     keys = [key_for_char(layout, char) for char in trigram]
+    return buckets_for_key_trigram(keys)
+
+
+def buckets_for_key_trigram(keys: list[object]) -> list[str]:
     hands = {key.hand for key in keys}
     if len(hands) != 1:
         return []
 
-    hand = keys[0].hand
     ranks = [FINGER_RANK[key.finger] for key in keys]
     buckets: list[str] = []
+    finger_names = "-".join(_finger_name(key.finger) for key in keys)
 
     if len(set(key.finger for key in keys)) == 3:
         if ranks[0] < ranks[1] < ranks[2]:
-            buckets.append(f"inward_roll:{hand}:{'-'.join(key.finger for key in keys)}")
+            buckets.append(f"inward_roll:{finger_names}")
         elif ranks[0] > ranks[1] > ranks[2]:
-            buckets.append(f"outward_roll:{hand}:{'-'.join(key.finger for key in keys)}")
+            buckets.append(f"outward_roll:{finger_names}")
 
     delta_one = ranks[1] - ranks[0]
     delta_two = ranks[2] - ranks[1]
     if delta_one != 0 and delta_two != 0 and (delta_one > 0) != (delta_two > 0):
         start_side = _finger_side(keys[0].finger)
         pivot_side = _finger_side(keys[1].finger)
-        buckets.append(f"redirect:{hand}:{start_side}_to_{pivot_side}:{'-'.join(key.finger for key in keys)}")
-        buckets.append(f"redirect_role_pre:{keys[0].finger}")
-        buckets.append(f"redirect_role_pivot:{keys[1].finger}")
-        buckets.append(f"redirect_role_post:{keys[2].finger}")
+        buckets.append(f"redirect:{start_side}_to_{pivot_side}")
         for finger in sorted({key.finger for key in keys}):
-            buckets.append(f"redirect_involvement:{finger}")
-        if keys[0].finger == keys[2].finger:
-            buckets.append(f"redirect_pingpong:{hand}:{keys[1].finger}:{'-'.join(key.finger for key in keys)}")
-
-    max_jump = max(abs(ranks[1] - ranks[0]), abs(ranks[2] - ranks[1]))
-    row_span = max(key.row for key in keys) - min(key.row for key in keys)
-    if max_jump > 1 or row_span > 1:
-        buckets.append(f"stretch:{hand}:{'-'.join(key.finger for key in keys)}")
+            buckets.append(f"redirect_involvement:{_finger_name(finger)}")
 
     return buckets
