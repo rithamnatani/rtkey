@@ -1,0 +1,9 @@
+name = "Whorf"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f l h d m   v w o u ,
+s r n t k   g y a e i
+x j b z q   p c ' ; .
+"""

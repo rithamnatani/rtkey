@@ -1,0 +1,9 @@
+name = "colemak_qi;x"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+; l c m k   j f u y q
+a r s t g   p n e i o
+z x w d v   b h / . ,
+"""

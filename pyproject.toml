@@ -1,0 +1,17 @@
+[project]
+name = "rtkey"
+version = "0.1.0"
+description = "Keyboard layout analyzer CLI"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [
+  { name = "OpenAI Codex" }
+]
+
+[project.scripts]
+rtkey = "rtkey.cli:main"
+
+[build-system]
+requires = []
+build-backend = "build_backend"
+backend-path = ["."]

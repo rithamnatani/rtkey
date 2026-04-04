@@ -1,0 +1,9 @@
+name = "potato_improved"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b l c w v   ' f a u j
+n r s t d   y h o e i
+q x g m z   k p . ; ,
+"""

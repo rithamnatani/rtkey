@@ -1,0 +1,9 @@
+name = "Recurva"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f r d p v   q j u o y
+s n t c b   . h e a i
+z x k g w   m l ; ' ,
+"""

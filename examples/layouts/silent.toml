@@ -1,0 +1,9 @@
+name = "silenT"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b r l w p   z k o u .
+s n h c v   g t a e i
+x m y f j   q d ' / ,
+"""

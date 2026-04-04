@@ -1,0 +1,9 @@
+name = "blickensderfer"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+~ z x k g   b v q j ~
+. p w f u   l c m y ,
+d h i a t   e n s o r
+"""

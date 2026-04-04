@@ -1,0 +1,9 @@
+name = "cnrt1"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+w p l k q   z y o u ,
+c n r t m   x s a e i
+g b h d v   j f ' ; .
+"""

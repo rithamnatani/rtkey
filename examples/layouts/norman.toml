@@ -1,0 +1,9 @@
+name = "Norman"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+q w d f k   j u r l ;
+a s e t g   y n i o h
+z x c v b   p m , . /
+"""

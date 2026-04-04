@@ -1,0 +1,9 @@
+name = "stdnc"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+v m h g p   x l o u y
+s t n d c   w r a e i
+z k b f q   , . ' - j
+"""

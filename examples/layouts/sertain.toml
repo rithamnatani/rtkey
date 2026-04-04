@@ -1,0 +1,9 @@
+name = "sertain"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+x l d k v   z w o u ;
+s r t n f   g y e i a
+q j m h b   p c ' , .
+"""

@@ -1,0 +1,9 @@
+name = "Rain"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f d l g v   q r u o ,
+s t h c y   j n e a i
+z k m p w   x b ; ' .
+"""

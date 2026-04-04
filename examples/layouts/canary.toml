@@ -1,0 +1,9 @@
+name = "Canary"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+w l y p k   z f o u '
+c r s t b   x n e i a
+q j v d g   m h / , .
+"""

@@ -1,0 +1,9 @@
+name = "semimak_jq"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f l h v z   ' w u o y
+s r n t k   c d e a i
+x j b m q   p g , . /
+"""

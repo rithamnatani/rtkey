@@ -1,0 +1,9 @@
+name = "flare"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+v k r c p   q f o u j
+s t n d y   ' l a e i
+x b z g w   m h . ; ,
+"""

@@ -1,0 +1,16 @@
+.external/
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+$PWD/
+examples/custom/
+examples/config/speed_analyzer/movement_benchmark_report.md
+examples/config/speed_analyzer/movement_benchmark_report.json
+temp.md

@@ -1,0 +1,9 @@
+name = "blaze"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+w p d g v   q x o u j
+r n t s f   . h a e i
+z b k c y   m l ' ; ,
+"""

@@ -1,0 +1,9 @@
+name = "stronk"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f d l b v   j g o u ,
+s t r n k   y m a e i
+z q x h p   w c ' ; .
+"""

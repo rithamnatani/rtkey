@@ -1,0 +1,9 @@
+name = "hands_right"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+v l c d k   z ' u o y
+n r s t g   p h e a i
+q x w m j   b f , . ;
+"""

@@ -1,0 +1,9 @@
+name = "DVORAK-like alpha"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+' , . p y   f g c r l
+a o e u i   d h t n s
+; q j k x   b m w v z
+"""

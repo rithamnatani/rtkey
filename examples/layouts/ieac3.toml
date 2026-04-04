@@ -1,0 +1,9 @@
+name = "ieac3"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+, u o g j   q d l r f
+i e a c y   k h t n s
+. ; ' w p   b m v x z
+"""

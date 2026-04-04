@@ -1,0 +1,9 @@
+name = "crest"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+w l f d k   z j u o y
+c r s t g   p n e a i
+' x v m q   b h , . ;
+"""

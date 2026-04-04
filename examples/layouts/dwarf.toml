@@ -1,0 +1,9 @@
+name = "dwarf"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f l h d v   z g o u .
+s r n t m   p y e i a
+x j b k q   c w ' , ;
+"""

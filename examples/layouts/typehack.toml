@@ -1,0 +1,9 @@
+name = "typehack"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+j g h p f   q v o u ;
+r s n t k   y i a e l
+z w m d b   c , ' . x
+"""

@@ -1,0 +1,9 @@
+name = "rstn-oxey"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+z f d l q   j g o u ,
+r s t n k   y c a e i
+x v b h m   p w ' ; .
+"""

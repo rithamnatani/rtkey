@@ -1,0 +1,9 @@
+name = "rtnd1"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+j m h g w   q v o u ,
+r t n d p   x s a e i
+z k l c b   f y ' ; .
+"""

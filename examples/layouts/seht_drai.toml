@@ -1,0 +1,9 @@
+name = "seht_drai"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f u l v b   q g n o j
+s e h t k   ' d r a i
+z ; m p w   y c x / ,
+"""

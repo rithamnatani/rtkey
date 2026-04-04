@@ -1,0 +1,51 @@
+from pathlib import Path
+import unittest
+
+from rtkey.corpus import build_corpus_stats, load_corpus
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+class CorpusTests(unittest.TestCase):
+    def test_normalization_and_ngrams(self) -> None:
+        stats = build_corpus_stats("Ab!a", max_skip_distance=1)
+        self.assertEqual(stats.normalized_text, "ab!a")
+        self.assertEqual(stats.unigrams["a"], 2)
+        self.assertEqual(stats.bigrams["ab"], 1)
+        self.assertEqual(stats.bigrams["b!"], 1)
+        self.assertEqual(stats.bigrams["!a"], 1)
+        self.assertEqual(stats.trigrams["ab!"], 1)
+        self.assertEqual(stats.trigrams["b!a"], 1)
+        self.assertEqual(stats.skipgrams[1]["a!"], 1)
+        self.assertEqual(stats.skipgrams[1]["ba"], 1)
+
+    def test_digits_and_whitespace_still_break_tokens(self) -> None:
+        stats = build_corpus_stats("a,b 12 c.d", max_skip_distance=1)
+        self.assertEqual(stats.normalized_text, "a,bc.d")
+        self.assertEqual(stats.bigrams["a,"], 1)
+        self.assertEqual(stats.bigrams[",b"], 1)
+        self.assertNotIn("bc", stats.bigrams)
+        self.assertEqual(stats.bigrams["c."], 1)
+        self.assertEqual(stats.bigrams[".d"], 1)
+
+    def test_empty_corpus_fails(self) -> None:
+        with self.assertRaisesRegex(ValueError, "supported characters"):
+            build_corpus_stats("1234")
+
+    def test_fixture_corpus_loads(self) -> None:
+        stats = load_corpus(FIXTURES / "corpus.txt", max_skip_distance=1)
+        self.assertGreater(stats.total_chars, 0)
+
+    def test_easy_fixture_bigrams_are_hand_checkable(self) -> None:
+        stats = load_corpus(FIXTURES / "corpus_easy.txt", max_skip_distance=1)
+        self.assertEqual(stats.normalized_text, "ajajaqaq")
+        self.assertEqual(sum(stats.bigrams.values()), 7)
+        self.assertEqual(stats.bigrams["aj"], 2)
+        self.assertEqual(stats.bigrams["ja"], 2)
+        self.assertEqual(stats.bigrams["aq"], 2)
+        self.assertEqual(stats.bigrams["qa"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

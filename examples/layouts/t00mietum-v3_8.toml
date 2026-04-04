@@ -1,0 +1,9 @@
+name = "t00mietum-v3"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+k f r d g   y i o u w
+v n t s c   b a e h -
+j p l m x   ' . , z q
+"""

@@ -1,0 +1,9 @@
+name = "lumin"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+y l u o '   g p m h v
+i r e a .   d c t n s
+z j , q ;   w f k b x
+"""

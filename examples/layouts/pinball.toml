@@ -1,0 +1,9 @@
+name = "pinball"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+z k d w q   j y a u ;
+n s t r v   c h o e i
+p b m l x   f g ' , .
+"""

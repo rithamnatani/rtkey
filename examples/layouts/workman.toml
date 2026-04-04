@@ -1,0 +1,9 @@
+name = "Workman"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+q d r w b   j f u p '
+a s h t g   y n e o i
+z x m c v   k l , . /
+"""

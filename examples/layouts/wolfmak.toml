@@ -1,0 +1,9 @@
+name = "wolfmak"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+w l f d b   v h u o y
+c r s t g   m n e a i
+' j x k q   z p ; , .
+"""

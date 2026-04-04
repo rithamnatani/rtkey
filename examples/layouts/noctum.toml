@@ -1,0 +1,9 @@
+name = "noctum"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b f d l z   j g o u ,
+n s t r k   y c a e i
+q v m h x   p w ' ; .
+"""

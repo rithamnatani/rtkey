@@ -1,0 +1,9 @@
+name = "srtm1"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+x l d g w   q b o u ,
+s r t m y   p n a e i
+z j k c v   f h ' ; .
+"""

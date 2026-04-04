@@ -1,0 +1,9 @@
+name = "dvarf2"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+, u o g j   k f l r v
+i e a c y   m h t n s
+. ; ' w p   b d q x z
+"""

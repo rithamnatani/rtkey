@@ -1,0 +1,9 @@
+name = "nerps_oa"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+x l d p v   z f u o ,
+n r t s g   y h e a i
+q j m c w   b k ; ' .
+"""

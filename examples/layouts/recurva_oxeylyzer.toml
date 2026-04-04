@@ -1,0 +1,9 @@
+name = "recurva_oxeylyzer"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+v r d p b   q m o u y
+s n t c g   , h a e i
+z x k f w   ' l . ; j
+"""

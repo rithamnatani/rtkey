@@ -1,0 +1,9 @@
+name = "sthenic-colstag"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b d r g w   v m u o .
+s t n c y   f h e a i
+z k x p q   j l / ' ,
+"""

@@ -1,0 +1,9 @@
+name = "lore"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b c g u .   j m o p q
+n d s i y   l r e t a
+z w f x ,   v h ; k '
+"""

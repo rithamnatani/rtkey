@@ -1,0 +1,9 @@
+name = "wreath"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+j g d f b   q l u o y
+n s t h k   w r e a i
+x c m p v   z , . ' /
+"""

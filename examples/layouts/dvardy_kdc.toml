@@ -1,0 +1,9 @@
+name = "dvardy_kdc"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+v r d k p   j f o u .
+s n t c y   x l a e i
+z q b g w   m h ' ; ,
+"""

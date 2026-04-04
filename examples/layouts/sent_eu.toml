@@ -1,0 +1,9 @@
+name = "sent_eu"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+z p d g w   q j o u ,
+s n t m y   l r a e i
+v b k c f   x h ' ; .
+"""

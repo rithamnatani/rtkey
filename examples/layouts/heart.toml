@@ -1,0 +1,9 @@
+name = "heart"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+q c d v k   j y o u ;
+r s t h l   p n a i e
+w g b m x   z f , . /
+"""

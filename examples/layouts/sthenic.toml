@@ -1,0 +1,9 @@
+name = "sthenic"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b d r y q   j f u o .
+s t n c w   v h e a i
+z k x g p   l m / ' ,
+"""

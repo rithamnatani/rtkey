@@ -1,0 +1,9 @@
+name = "quotient"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+f l h c v   q p o u .
+s r n d y   j t a e i
+z x b m w   k g ' ; ,
+"""

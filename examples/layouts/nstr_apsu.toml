@@ -1,0 +1,9 @@
+name = "nstr_apsu"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+p g d l j   k y o u '
+n s t r x   v h e i a
+b c m w q   z f , . /
+"""

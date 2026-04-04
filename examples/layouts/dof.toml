@@ -1,0 +1,9 @@
+name = "dof"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+q d h g v   w c u o y
+n t r s m   , p e a i
+b z l k f   . j ; ' x
+"""

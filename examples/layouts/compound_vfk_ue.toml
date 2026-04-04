@@ -1,0 +1,9 @@
+name = "compound_vfk_ue"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+, u o g j   k d l r v
+i e a c y   f h t n s
+. ; ' w p   b m q x z
+"""

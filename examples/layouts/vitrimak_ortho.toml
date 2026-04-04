@@ -1,0 +1,9 @@
+name = "vitrimak_ortho"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+e . v i a   c o q y t
+s j / d g   m p x , w
+r k ' l n   f u z b h
+"""

@@ -1,0 +1,9 @@
+name = "Colemak-DH"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+q w f p b   j l u y ;
+a r s t g   m n e i o
+z x c d v   k h , . /
+"""
