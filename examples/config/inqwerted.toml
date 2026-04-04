@@ -1,0 +1,8 @@
+[analysis]
+max_skip_distance = 1
+report_top_n = 8
+score_offset = 0.0
+
+[weights.categories]
+inward_roll_bigram = 1.0
+lateral_stretch_bigram = 1.0
