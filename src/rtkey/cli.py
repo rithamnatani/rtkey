@@ -27,6 +27,7 @@ from rtkey.inspectors import (
     collect_sfs_sections,
 )
 from rtkey.layouts import load_layout
+from rtkey.perf import benchmark_analyze, render_benchmark_json, render_benchmark_text
 from rtkey.reporting import (
     render_analysis_json,
     render_analysis_text,
@@ -87,6 +88,12 @@ def build_parser() -> argparse.ArgumentParser:
     analyze = subparsers.add_parser("analyze", help="Analyze a layout and print a text report.")
     _add_analysis_arguments(analyze)
     analyze.add_argument("--verbose", action="store_true", help="Include detailed bucket breakdowns.")
+
+    benchmark = subparsers.add_parser("benchmark", help="Benchmark analyze for a layout and corpus.")
+    _add_analysis_arguments(benchmark)
+    benchmark.add_argument("--iterations", type=int, default=20, help="Measured iterations. Defaults to 20.")
+    benchmark.add_argument("--warmup", type=int, default=3, help="Warmup iterations. Defaults to 3.")
+    benchmark.add_argument("--format", choices=("text", "json"), default="text")
 
     gen = subparsers.add_parser("gen", help="Generate improved layouts with simulated annealing.")
     _add_analysis_arguments(gen)
@@ -222,6 +229,23 @@ def main(argv: list[str] | None = None) -> int:
                     locked=locked,
                 )
             )
+            return 0
+
+        if args.command == "benchmark":
+            layout = load_layout(layout_path)
+            config = load_config(config_path)
+            corpus = load_corpus(corpus_path, max_skip_distance=config.max_skip_distance)
+            metrics = benchmark_analyze(
+                layout,
+                corpus,
+                config,
+                iterations=args.iterations,
+                warmup_iterations=args.warmup,
+            )
+            if args.format == "json":
+                print(render_benchmark_json(metrics))
+            else:
+                print(render_benchmark_text(metrics, corpus_label=corpus_path.stem))
             return 0
 
         layout = load_layout(layout_path)
