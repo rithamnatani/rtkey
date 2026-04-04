@@ -5,9 +5,9 @@ from collections import Counter
 from rtkey.geometry import finger_travel_distance, get_geometry
 from rtkey.models import AnalysisResult, AnalyzerConfig, BucketStat, CorpusStats, Layout
 from rtkey.patterns import (
-    buckets_for_bigram,
-    buckets_for_skipgram,
-    buckets_for_trigram,
+    buckets_for_key_bigram,
+    buckets_for_key_skipgram,
+    buckets_for_key_trigram,
 )
 from rtkey.scoring import category_from_bucket, resolve_weight
 
@@ -18,7 +18,7 @@ def _mirrored_finger_name(finger: str) -> str:
 
 def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) -> AnalysisResult:
     geometry = get_geometry(layout.geometry)
-    supported_chars = set(layout.char_to_position)
+    char_to_key = {char: geometry.keys[position] for char, position in layout.char_to_position.items()}
 
     bucket_counts: Counter[str] = Counter()
     bucket_patterns: dict[str, set[str]] = {}
@@ -29,51 +29,87 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
     covered_chars = 0
     total_unigram_count = 0
     for char, count in corpus.unigrams.items():
-        if char not in supported_chars:
+        key = char_to_key.get(char)
+        if key is None:
             continue
         covered_chars += count
         total_unigram_count += count
         analyzed_counts["unigrams"] += count
-        key = geometry.keys[layout.char_to_position[char]]
         finger_counter[key.finger] += count
         hand_counter[key.hand] += count
         position_bucket = f"position_usage:{key.id}"
         bucket_counts[position_bucket] += count
-        bucket_patterns.setdefault(position_bucket, set()).add(char)
+        patterns = bucket_patterns.get(position_bucket)
+        if patterns is None:
+            bucket_patterns[position_bucket] = {char}
+        else:
+            patterns.add(char)
         travel_bucket = f"finger_travel:{_mirrored_finger_name(key.finger)}"
         bucket_counts[travel_bucket] += count * finger_travel_distance(key)
-        bucket_patterns.setdefault(travel_bucket, set()).add(char)
+        patterns = bucket_patterns.get(travel_bucket)
+        if patterns is None:
+            bucket_patterns[travel_bucket] = {char}
+        else:
+            patterns.add(char)
 
     total_bigram_count = 0
     for pair, count in corpus.bigrams.items():
-        if any(char not in supported_chars for char in pair):
+        first = char_to_key.get(pair[0])
+        if first is None:
+            continue
+        second = char_to_key.get(pair[1])
+        if second is None:
             continue
         total_bigram_count += count
         analyzed_counts["bigrams"] += count
-        for bucket in buckets_for_bigram(layout, pair):
+        for bucket in buckets_for_key_bigram(first, second):
             bucket_counts[bucket] += count
-            bucket_patterns.setdefault(bucket, set()).add(pair)
+            patterns = bucket_patterns.get(bucket)
+            if patterns is None:
+                bucket_patterns[bucket] = {pair}
+            else:
+                patterns.add(pair)
 
     total_skipgram_count = 0
     for distance, skipgrams in corpus.skipgrams.items():
         for pair, count in skipgrams.items():
-            if any(char not in supported_chars for char in pair):
+            first = char_to_key.get(pair[0])
+            if first is None:
+                continue
+            second = char_to_key.get(pair[1])
+            if second is None:
                 continue
             total_skipgram_count += count
             analyzed_counts["skipgrams"] += count
-            for bucket in buckets_for_skipgram(layout, pair, distance):
+            pattern = f"{distance}:{pair}"
+            for bucket in buckets_for_key_skipgram(first, second, distance):
                 bucket_counts[bucket] += count
-                bucket_patterns.setdefault(bucket, set()).add(f"{distance}:{pair}")
+                patterns = bucket_patterns.get(bucket)
+                if patterns is None:
+                    bucket_patterns[bucket] = {pattern}
+                else:
+                    patterns.add(pattern)
 
     total_trigram_count = 0
     for trigram, count in corpus.trigrams.items():
-        if any(char not in supported_chars for char in trigram):
+        first = char_to_key.get(trigram[0])
+        if first is None:
+            continue
+        second = char_to_key.get(trigram[1])
+        if second is None:
+            continue
+        third = char_to_key.get(trigram[2])
+        if third is None:
             continue
         total_trigram_count += count
         analyzed_counts["trigrams"] += count
-        for bucket in buckets_for_trigram(layout, trigram):
+        for bucket in buckets_for_key_trigram((first, second, third)):
             bucket_counts[bucket] += count
-            bucket_patterns.setdefault(bucket, set()).add(trigram)
+            patterns = bucket_patterns.get(bucket)
+            if patterns is None:
+                bucket_patterns[bucket] = {trigram}
+            else:
+                patterns.add(trigram)
 
     buckets: dict[str, BucketStat] = {}
     category_scores: Counter[str] = Counter()
@@ -81,6 +117,14 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
     raw_frequencies: dict[str, float] = {}
     total_score = config.score_offset
 
+    for finger, count in finger_counter.items():
+        bucket = f"finger_overload_unigram:{_mirrored_finger_name(finger)}"
+        bucket_counts[bucket] += count
+        patterns = bucket_patterns.get(bucket)
+        if patterns is None:
+            bucket_patterns[bucket] = {"usage"}
+        else:
+            patterns.add("usage")
     for bucket, count in sorted(bucket_counts.items()):
         category = category_from_bucket(bucket)
         denominator = _denominator_for_category(

@@ -33,6 +33,28 @@ FINGER_NAME_ORDER = {
     "index": 3,
 }
 
+FINGER_SHORT_NAME = {
+    "left_pinky": "pinky",
+    "left_ring": "ring",
+    "left_middle": "middle",
+    "left_index": "index",
+    "right_index": "index",
+    "right_middle": "middle",
+    "right_ring": "ring",
+    "right_pinky": "pinky",
+}
+
+FINGER_SIDE = {
+    "left_pinky": "outer",
+    "left_ring": "outer",
+    "left_middle": "inner",
+    "left_index": "inner",
+    "right_index": "inner",
+    "right_middle": "inner",
+    "right_ring": "outer",
+    "right_pinky": "outer",
+}
+
 
 def key_for_char(layout: Layout, char: str):
     geometry = get_geometry(layout.geometry)
@@ -40,13 +62,11 @@ def key_for_char(layout: Layout, char: str):
 
 
 def _finger_name(finger: str) -> str:
-    return finger.split("_", 1)[1]
+    return FINGER_SHORT_NAME[finger]
 
 
 def _finger_side(finger: str) -> str:
-    if finger.endswith("pinky") or finger.endswith("ring"):
-        return "outer"
-    return "inner"
+    return FINGER_SIDE[finger]
 
 
 def _row_relation(first_row: int, second_row: int) -> str:
@@ -268,27 +288,36 @@ def buckets_for_trigram(layout: Layout, trigram: str) -> list[str]:
 
 
 def buckets_for_key_trigram(keys: list[object]) -> list[str]:
-    hands = {key.hand for key in keys}
-    if len(hands) != 1:
+    first, second, third = keys
+    if first.hand != second.hand or first.hand != third.hand:
         return []
 
-    ranks = [FINGER_RANK[key.finger] for key in keys]
+    first_finger = first.finger
+    second_finger = second.finger
+    third_finger = third.finger
+    rank_one = FINGER_RANK[first_finger]
+    rank_two = FINGER_RANK[second_finger]
+    rank_three = FINGER_RANK[third_finger]
     buckets: list[str] = []
-    finger_names = "-".join(_finger_name(key.finger) for key in keys)
 
-    if len(set(key.finger for key in keys)) == 3:
-        if ranks[0] < ranks[1] < ranks[2]:
+    if first_finger != second_finger and first_finger != third_finger and second_finger != third_finger:
+        finger_names = (
+            f"{_finger_name(first_finger)}-"
+            f"{_finger_name(second_finger)}-"
+            f"{_finger_name(third_finger)}"
+        )
+        if rank_one < rank_two < rank_three:
             buckets.append(f"inward_roll:{finger_names}")
-        elif ranks[0] > ranks[1] > ranks[2]:
+        elif rank_one > rank_two > rank_three:
             buckets.append(f"outward_roll:{finger_names}")
 
-    delta_one = ranks[1] - ranks[0]
-    delta_two = ranks[2] - ranks[1]
+    delta_one = rank_two - rank_one
+    delta_two = rank_three - rank_two
     if delta_one != 0 and delta_two != 0 and (delta_one > 0) != (delta_two > 0):
-        start_side = _finger_side(keys[0].finger)
-        pivot_side = _finger_side(keys[1].finger)
+        start_side = _finger_side(first_finger)
+        pivot_side = _finger_side(second_finger)
         buckets.append(f"redirect:{start_side}_to_{pivot_side}")
-        for finger in sorted({key.finger for key in keys}):
+        for finger in sorted({first_finger, second_finger, third_finger}):
             buckets.append(f"redirect_involvement:{_finger_name(finger)}")
 
     return buckets
