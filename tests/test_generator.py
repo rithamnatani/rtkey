@@ -15,7 +15,7 @@ from rtkey.layouts import load_layout
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "tests" / "fixtures"
-DEFAULT_CONFIG = REPO_ROOT / "examples" / "config" / "default.toml"
+DEFAULT_CONFIG = REPO_ROOT / "examples" / "config" / "ref.toml"
 
 
 class GeneratorTests(unittest.TestCase):

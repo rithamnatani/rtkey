@@ -78,11 +78,21 @@ def _row_relation(first_row: int, second_row: int) -> str:
     return "two_row"
 
 
+def _row_name(row: int) -> str:
+    if row == 0:
+        return "top"
+    if row == 1:
+        return "home"
+    if row == 2:
+        return "bottom"
+    return f"row{row}"
+
+
 def _movement_direction(first, second) -> str:
     if second.row < first.row:
-        return "reach"
+        return "up"
     if second.row > first.row:
-        return "curl"
+        return "down"
     return "flat"
 
 
@@ -123,6 +133,11 @@ def _scissor_finger_buckets(first, second, *, prefix: str) -> list[str]:
     return [f"{prefix}:{name}" for name in names]
 
 
+def _scissor_row_bucket(first, second, *, prefix: str, direction: str) -> str:
+    pair_label = _canonical_pair_label(first.finger, second.finger)
+    return f"{prefix}:{_row_name(first.row)}:{pair_label}:{direction}"
+
+
 def _is_concordant(first, second) -> bool | None:
     if first.hand != second.hand or first.finger == second.finger or first.row == second.row:
         return None
@@ -132,24 +147,6 @@ def _is_concordant(first, second) -> bool | None:
     if first.row < second.row:
         return first_height > second_height
     return second_height > first_height
-
-
-def _is_bad_outward_roll(first, second) -> bool:
-    if first.hand != second.hand or first.finger == second.finger:
-        return False
-    first_rank = FINGER_RANK[first.finger]
-    second_rank = FINGER_RANK[second.finger]
-    if first.hand == "left":
-        outward = first_rank > second_rank
-    else:
-        outward = first_rank < second_rank
-    if not outward:
-        return False
-
-    fingers = {_finger_name(first.finger), _finger_name(second.finger)}
-    if "pinky" in fingers:
-        return True
-    return fingers <= {"ring", "pinky"}
 
 
 def _is_lateral_stretch_bigram(first, second) -> bool:
@@ -207,7 +204,7 @@ def buckets_for_key_bigram(first, second) -> list[str]:
     buckets: list[str] = []
 
     if first.hand != second.hand:
-        buckets.append(f"hand_alternation_bigram:{first.hand}-{second.hand}")
+        buckets.append(f"alternation:{first.hand}-{second.hand}")
         return buckets
 
     finger_gap = abs(FINGER_RANK[first.finger] - FINGER_RANK[second.finger])
@@ -229,23 +226,22 @@ def buckets_for_key_bigram(first, second) -> list[str]:
     else:
         inward = FINGER_RANK[first.finger] > FINGER_RANK[second.finger]
     pair_label = _canonical_pair_label(first.finger, second.finger)
-    roll_name = "inward_roll_bigram" if inward else "outward_roll_bigram"
+    roll_name = "inroll" if inward else "outroll"
     buckets.append(f"{roll_name}:{row_relation}:{direction}:{pair_label}")
-    if _is_bad_outward_roll(first, second):
-        buckets.append(f"bad_outward_roll_bigram:{row_relation}:{direction}:{pair_label}")
 
     if finger_gap == 1 and row_gap > 0:
         _extend_weighted(
             buckets,
-            _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
+            _scissor_finger_buckets(first, second, prefix="scissor"),
             _scissor_distance_factor(first, second),
         )
-        if pair_label == "middle-index" and direction == "reach":
-            buckets.append("scissor_bigram:middle-index:reach")
+        buckets.append(_scissor_row_bucket(first, second, prefix="scissor", direction=direction))
+        if pair_label == "middle-index" and direction == "up":
+            buckets.append("scissor:middle-index:up")
     elif finger_gap == 2 and _is_gap_scissor_shape(first, second):
         _extend_weighted(
             buckets,
-            _scissor_finger_buckets(first, second, prefix="scissor_bigram"),
+            _scissor_finger_buckets(first, second, prefix="scissor"),
             _scissor_distance_factor(first, second),
         )
 
@@ -269,9 +265,10 @@ def buckets_for_key_skipgram(first, second, distance: int) -> list[str]:
         if _is_skip_scissor_pair(first, second):
             _extend_weighted(
                 buckets,
-                _scissor_finger_buckets(first, second, prefix="skip_scissor_skipgram"),
+                _scissor_finger_buckets(first, second, prefix="scissor_skipgram"),
                 _scissor_distance_factor(first, second),
             )
+            buckets.append(_scissor_row_bucket(first, second, prefix="scissor_skipgram", direction=_movement_direction(first, second)))
         return buckets
 
     _extend_weighted(
@@ -307,9 +304,9 @@ def buckets_for_key_trigram(keys: list[object]) -> list[str]:
             f"{_finger_name(third_finger)}"
         )
         if rank_one < rank_two < rank_three:
-            buckets.append(f"inward_roll:{finger_names}")
+            buckets.append(f"inroll:{finger_names}")
         elif rank_one > rank_two > rank_three:
-            buckets.append(f"outward_roll:{finger_names}")
+            buckets.append(f"outroll:{finger_names}")
 
     delta_one = rank_two - rank_one
     delta_two = rank_three - rank_two

@@ -12,7 +12,7 @@ from rtkey.perf import benchmark_analyze, render_benchmark_json, render_benchmar
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
-DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "examples" / "config" / "default.toml"
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "examples" / "config" / "ref.toml"
 
 
 class PerfTests(unittest.TestCase):

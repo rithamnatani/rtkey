@@ -1,0 +1,14 @@
+........................................................................F....
+======================================================================
+FAIL: test_example_layouts_load (test_layouts.LayoutTests.test_example_layouts_load)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\Admin\projects\rtkey\tests\test_layouts.py", line 56, in test_example_layouts_load
+    self.assertTrue(expected_subset.issubset(set(found)))
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 77 tests in 10.390s
+
+FAILED (failures=1)

@@ -9,7 +9,7 @@ from rtkey.corpus import CorpusStats
 from rtkey.geometry import get_geometry
 from rtkey.layouts import load_layout
 from rtkey.models import AnalyzerConfig
-from rtkey.reporting import _compute_compact_summary
+from rtkey.metrics import compute_compact_summary
 
 
 POPULAR_LAYOUT_FILES = [
@@ -46,7 +46,6 @@ SUMMARY_METRICS = frozenset(
     {
         "alt",
         "rol",
-        "rol_bad",
         "rol_in",
         "rol_out",
         "one",
@@ -108,7 +107,11 @@ _METRIC_ALIASES = {
     "skipscissors": "sks",
     "skip_scissor": "sks",
     "skip_scissors": "sks",
+    "ssc": "sks",
+    "sscs": "sks",
     "scissors": "scs",
+    "scr": "scs",
+    "scrs": "scs",
     "lsbs": "lsb",
 }
 
@@ -361,7 +364,7 @@ def compute_benchmark_entries(
             BenchmarkEntry(
                 layout_name=path.name,
                 score=result.total_score,
-                summary=_compute_compact_summary(layout, corpus),
+                summary=compute_compact_summary(layout, corpus),
                 home_row=_home_row_signature_for_layout(layout),
             )
         )

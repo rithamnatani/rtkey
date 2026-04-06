@@ -52,7 +52,14 @@ def is_bad_same_finger(first, second) -> bool:
 
 
 def is_bad_scissor_pair(first, second) -> bool:
-    return first.finger.endswith("pinky") or second.finger.endswith("pinky")
+    if first.finger.endswith("pinky") or second.finger.endswith("pinky"):
+        return True
+    return (
+        first.finger.endswith("middle")
+        and second.finger.endswith("index")
+        and first.row == 1
+        and second.row == 0
+    )
 
 
 def is_lateral_stretch_pair(first, second) -> bool:
@@ -112,29 +119,7 @@ def is_bad_skip_scissor_pair(first, second) -> bool:
 
 
 def is_bad_gap_scissor_pair(first, second) -> bool:
-    if abs(first.row - second.row) != 1:
-        return False
-
-    if first.finger.endswith("ring") and second.finger.endswith("index"):
-        return second.row < first.row
-    if first.finger.endswith("pinky") and second.finger.endswith("middle"):
-        return second.row > first.row
     return False
-
-
-def is_bad_outward_roll_pair(first, second) -> bool:
-    if first.hand != second.hand or first.finger == second.finger:
-        return False
-    if first.hand == "left":
-        outward = FINGER_RANK[first.finger] > FINGER_RANK[second.finger]
-    else:
-        outward = FINGER_RANK[first.finger] < FINGER_RANK[second.finger]
-    if not outward:
-        return False
-    fingers = {first.finger, second.finger}
-    if any(finger.endswith("pinky") for finger in fingers):
-        return True
-    return all(finger.endswith("ring") or finger.endswith("pinky") for finger in fingers)
 
 
 def is_alternate(hands: list[str]) -> bool:

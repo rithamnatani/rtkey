@@ -1,0 +1,9 @@
+name = "boo"
+geometry = "wadf_wide_angle_v1"
+
+[positions]
+keys = """
+b r s c g   j v o u ,
+n l y d p   m t a e i
+h x z w '   k f q ; .
+"""

@@ -51,6 +51,16 @@ class CorpusStats:
 
 
 @dataclass(frozen=True)
+class GenerationConfig:
+    baseline_layout: str = "colemak"
+    compare_metrics: tuple[str, ...] = ("sfb", "sfs")
+    max_attempts: int = 4
+    step_multiplier: int = 2
+    restart_multiplier: int = 2
+    caps: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class AnalyzerConfig:
     max_skip_distance: int = 1
     report_top_n: int = 8
@@ -58,6 +68,7 @@ class AnalyzerConfig:
     skip_multiplier: float = 0.0
     category_weights: dict[str, float] = field(default_factory=dict)
     exact_weights: dict[str, float] = field(default_factory=dict)
+    generation: GenerationConfig = field(default_factory=GenerationConfig)
 
 
 @dataclass

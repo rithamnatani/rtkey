@@ -1,0 +1,166 @@
+Profiling GENERATOR...
+Generated Layouts | QWERTY | e4000
+Locked: (none)
+Distinct layouts tested: 22203
+
+ 1. QWERTY_gen_1             0.586557
+m l d g v   z f i o ;
+n r t s c   y p u e a
+q j k w x   h b / . ,
+
+ 2. QWERTY_gen_2             0.565650
+x q d w f   / . h e a
+r c t s m   y i b o u
+n l p g v   j k z , ;
+
+ 3. QWERTY_gen_3             0.514696
+. , z ; /   x k n s t
+j o c i y   l r p m d
+a e g u w   v h b f q
+
+Top 10 Generation bottlenecks (by total time):
+         18894232 function calls (18893859 primitive calls) in 3.293 seconds
+
+   Ordered by: internal time
+   List reduced from 645 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    22380    2.199    0.000    3.101    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:299(swap_delta)
+ 18108293    0.902    0.000    0.902    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:628(_swapped_position)
+        4    0.010    0.003    0.026    0.006 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+    12001    0.010    0.000    0.015    0.000 {built-in method _collections._count_elements}
+        1    0.009    0.009    0.026    0.026 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:45(_tokens_from_text)
+    13391    0.009    0.000    0.016    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:20(_resolve_base_weight)
+    37452    0.009    0.000    0.012    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:290(buckets_for_key_trigram)
+        3    0.009    0.003    2.912    0.971 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:678(_greedy_improve)
+        1    0.008    0.008    0.040    0.040 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:237(_build_trigram_scores)
+    22380    0.006    0.000    0.006    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:655(_swapped_signature)
+    28996    0.006    0.000    0.006    0.000 {method 'add' of 'set' objects}
+        1    0.005    0.005    0.009    0.009 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:254(_build_affected_entries)
+    25046    0.005    0.000    0.009    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:19(_normalize_char)
+        1    0.005    0.005    0.029    0.029 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:63(_build_corpus_stats_from_tokens)
+    13391    0.005    0.000    0.023    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:10(resolve_weight)
+    28830    0.005    0.000    0.028    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:611(_bucket_score)
+     6897    0.005    0.000    0.005    0.000 {built-in method builtins.sorted}
+    54594    0.005    0.000    0.005    0.000 {method 'get' of 'dict' objects}
+    29046    0.004    0.000    0.006    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:15(_is_corpus_char)
+    53969    0.004    0.000    0.004    0.000 {method 'append' of 'list' objects}
+
+
+
+Top 10 Generation bottlenecks (by cumulative time):
+         18894232 function calls (18893859 primitive calls) in 3.293 seconds
+
+   Ordered by: cumulative time
+   List reduced from 645 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.002    0.002    3.295    3.295 C:\Users\Admin\projects\rtkey\src\rtkey\cli.py:135(main)
+        1    0.002    0.002    3.216    3.216 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:446(generate_layouts)
+    22380    2.199    0.000    3.101    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:299(swap_delta)
+        3    0.009    0.003    2.912    0.971 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:678(_greedy_improve)
+ 18108293    0.902    0.000    0.902    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:628(_swapped_position)
+        1    0.000    0.000    0.064    0.064 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:407(_get_search_objective)
+        1    0.003    0.003    0.064    0.064 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:69(__init__)
+        1    0.000    0.000    0.055    0.055 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:108(load_corpus)
+        1    0.000    0.000    0.055    0.055 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:96(_load_corpus_cached)
+        1    0.000    0.000    0.055    0.055 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:59(build_corpus_stats)
+        1    0.008    0.008    0.040    0.040 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:237(_build_trigram_scores)
+        1    0.005    0.005    0.029    0.029 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:63(_build_corpus_stats_from_tokens)
+    28830    0.005    0.000    0.028    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:611(_bucket_score)
+        1    0.000    0.000    0.026    0.026 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:23(_corpus_tokens)
+        1    0.009    0.009    0.026    0.026 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:45(_tokens_from_text)
+        4    0.010    0.003    0.026    0.006 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+    13391    0.005    0.000    0.023    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:10(resolve_weight)
+    12020    0.003    0.000    0.023    0.000 C:\Users\Admin\AppData\Roaming\uv\python\cpython-3.15-windows-x86_64-none\Lib\collections\__init__.py:674(update)
+        1    0.000    0.000    0.020    0.020 C:\Users\Admin\projects\rtkey\src\rtkey\cli.py:43(build_parser)
+       14    0.000    0.000    0.019    0.001 C:\Users\Admin\AppData\Roaming\uv\python\cpython-3.15-windows-x86_64-none\Lib\argparse.py:1944(__init__)
+
+
+Profiling ANALYZER...
+QWERTY | [38;2;255;0;0m-0.488285[0m
+e4000 | 100.00
+
+[38;2;255;251;251mq[0m [38;2;255;232;232mw[0m [38;2;255;0;0me[0m [38;2;255;101;101mr[0m [38;2;255;97;97mt[0m   [38;2;255;223;223my[0m [38;2;255;194;194mu[0m [38;2;255;85;85mi[0m [38;2;255;117;117mo[0m [38;2;255;188;188mp[0m
+[38;2;255;86;86ma[0m [38;2;255;93;93ms[0m [38;2;255;175;175md[0m [38;2;255;221;221mf[0m [38;2;255;203;203mg[0m   [38;2;255;209;209mh[0m [38;2;255;250;250mj[0m [38;2;255;237;237mk[0m [38;2;255;154;154ml[0m [38;2;255;255;255m;[0m
+[38;2;255;252;252mz[0m [38;2;255;247;247mx[0m [38;2;255;157;157mc[0m [38;2;255;228;228mv[0m [38;2;255;223;223mb[0m   [38;2;255;103;103mn[0m [38;2;255;194;194mm[0m [38;2;255;255;255m,[0m [38;2;255;255;255m.[0m [38;2;255;255;255m/[0m
+
+Alt: [38;2;255;0;0m16.97[0m
+Rol: [38;2;255;0;0m38.06[0m (Bad: [38;2;212;255;0m5.58[0m) (In/Out: [38;2;255;0;0m20.62[0m | [38;2;212;255;0m17.44[0m)
+One: [38;2;0;255;0m3.29[0m (In/Out: [38;2;0;255;0m1.48[0m | [38;2;0;255;0m1.81[0m)
+Rtl: [38;2;255;0;0m41.35[0m (In/Out: [38;2;255;0;0m22.11[0m | [38;2;87;255;0m19.25[0m)
+Red: [38;2;255;0;0m7.59[0m (Bad: [38;2;255;0;0m4.79[0m)
+SFB: [38;2;255;0;0m8.20[0m (Bad: [38;2;255;0;0m3.85[0m)
+SFS: [38;2;255;0;0m9.95[0m (Bad: [38;2;255;0;0m3.59[0m) (Red/Alt: [38;2;255;0;0m4.88[0m | [38;2;0;255;0m5.07[0m)
+SKS: [38;2;0;255;0m13.50[0m (Bad: [38;2;0;255;0m1.52[0m) (Red/Alt: [38;2;255;0;0m8.15[0m | [38;2;0;255;0m5.35[0m)
+Scs: [38;2;255;0;0m22.54[0m (Bad: [38;2;255;0;0m3.09[0m) (In/Out: [38;2;255;0;0m11.78[0m | [38;2;255;0;0m10.76[0m)
+LSB: [38;2;255;0;0m15.62[0m (Bad: [38;2;255;0;0m4.12[0m)
+Spc: Left 0.74 | Right 1.26 (Best: Right)
+
+Finger usage (%):
+lp  lr  lm   li   | ri   rm  rr   rp
+[38;2;255;184;184m8.3[0m [38;2;255;173;173m9.1[0m [38;2;255;15;15m20.6[0m [38;2;255;0;0m21.6[0m | [38;2;255;65;65m16.9[0m [38;2;255;175;175m8.9[0m [38;2;255;142;142m11.4[0m [38;2;255;255;255m3.2[0m
+
+Hand usage:
+LH   | RH
+[38;2;255;5;5m59.6[0m | [38;2;255;250;250m40.4[0m
+
+Top 10 Analysis bottlenecks (by total time):
+         11771266 function calls (11771248 primitive calls) in 2.866 seconds
+
+   Ordered by: internal time
+   List reduced from 409 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      147    0.847    0.006    1.807    0.012 C:\Users\Admin\projects\rtkey\src\rtkey\metrics.py:25(compute_compact_summary)
+      147    0.380    0.003    0.976    0.007 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+  1458375    0.227    0.000    0.227    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:59(key_for_char)
+  1753811    0.141    0.000    0.141    0.000 {method 'get' of 'dict' objects}
+  1536444    0.106    0.000    0.106    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\metrics.py:146(<genexpr>)
+   446566    0.091    0.000    0.140    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:94(is_skip_scissor_pair)
+   195564    0.085    0.000    0.159    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:125(is_bad_outward_roll_pair)
+   384111    0.083    0.000    0.109    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:290(buckets_for_key_trigram)
+   192488    0.068    0.000    0.092    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:144(has_same_finger_repeat)
+    65268    0.065    0.000    0.168    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:206(buckets_for_key_bigram)
+   592505    0.046    0.000    0.046    0.000 {method 'endswith' of 'str' objects}
+   621279    0.040    0.000    0.040    0.000 {built-in method builtins.abs}
+553309/553305    0.035    0.000    0.035    0.000 {built-in method builtins.len}
+   194236    0.034    0.000    0.050    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:14(pair_direction)
+   384111    0.032    0.000    0.032    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:140(is_alternate)
+   206078    0.031    0.000    0.042    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:135(<genexpr>)
+   212065    0.031    0.000    0.036    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:58(is_lateral_stretch_pair)
+   250492    0.025    0.000    0.025    0.000 {method 'add' of 'set' objects}
+   121300    0.023    0.000    0.032    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:137(<genexpr>)
+    70598    0.023    0.000    0.030    0.000 {built-in method builtins.sorted}
+
+
+
+Top 10 Analysis bottlenecks (by cumulative time):
+         11771266 function calls (11771248 primitive calls) in 2.866 seconds
+
+   Ordered by: cumulative time
+   List reduced from 409 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000    2.869    2.869 C:\Users\Admin\projects\rtkey\src\rtkey\cli.py:135(main)
+        1    0.000    0.000    2.823    2.823 C:\Users\Admin\projects\rtkey\src\rtkey\benchmarks.py:398(compute_compact_benchmark_ranges)
+        1    0.000    0.000    2.820    2.820 C:\Users\Admin\projects\rtkey\src\rtkey\benchmarks.py:374(compute_top_benchmark_entries)
+        1    0.005    0.005    2.819    2.819 C:\Users\Admin\projects\rtkey\src\rtkey\benchmarks.py:339(compute_benchmark_entries)
+      147    0.847    0.006    1.807    0.012 C:\Users\Admin\projects\rtkey\src\rtkey\metrics.py:25(compute_compact_summary)
+      147    0.380    0.003    0.976    0.007 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+  1458375    0.227    0.000    0.227    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:59(key_for_char)
+    65268    0.065    0.000    0.168    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:206(buckets_for_key_bigram)
+   195564    0.085    0.000    0.159    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:125(is_bad_outward_roll_pair)
+  1753811    0.141    0.000    0.141    0.000 {method 'get' of 'dict' objects}
+   446566    0.091    0.000    0.140    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:94(is_skip_scissor_pair)
+   384111    0.083    0.000    0.109    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:290(buckets_for_key_trigram)
+  1536444    0.106    0.000    0.106    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\metrics.py:146(<genexpr>)
+   192488    0.068    0.000    0.092    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:144(has_same_finger_repeat)
+    78498    0.023    0.000    0.083    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:264(buckets_for_key_skipgram)
+    17096    0.015    0.000    0.052    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:40(is_bad_redirect)
+   194236    0.034    0.000    0.050    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\compact.py:14(pair_direction)
+    20063    0.009    0.000    0.046    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:10(resolve_weight)
+   592505    0.046    0.000    0.046    0.000 {method 'endswith' of 'str' objects}
+      293    0.001    0.000    0.045    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\layouts.py:21(load_layout)
+
+

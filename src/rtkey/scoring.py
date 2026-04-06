@@ -11,8 +11,8 @@ def resolve_weight(bucket: str, config: AnalyzerConfig) -> float:
     if bucket.startswith("same_finger_skipgram:"):
         base_bucket = "same_finger_bigram:" + bucket[len("same_finger_skipgram:") :]
         return config.skip_multiplier * _resolve_base_weight(base_bucket, config)
-    if bucket.startswith("skip_scissor_skipgram:"):
-        base_bucket = "scissor_bigram:" + bucket[len("skip_scissor_skipgram:") :]
+    if bucket.startswith("scissor_skipgram:"):
+        base_bucket = "scissor:" + bucket[len("scissor_skipgram:") :]
         return config.skip_multiplier * _resolve_base_weight(base_bucket, config)
     return _resolve_base_weight(bucket, config)
 

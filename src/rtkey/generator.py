@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import random
+from itertools import combinations
 
 from rtkey.analyzer import analyze_layout
 from rtkey.corpus import CorpusStats
@@ -73,6 +74,7 @@ class _SearchObjective:
         config: AnalyzerConfig,
         *,
         trigram_precision: int | None,
+        swap_partner_limit: int | None = None,
     ) -> None:
         geometry = get_geometry(layout.geometry)
         supported_positions = set(layout.position_to_char)
@@ -94,6 +96,7 @@ class _SearchObjective:
             for char, position in layout.char_to_position.items()
             if char != MOVABLE_BLANK and position in self.position_index_by_id
         }
+        self.char_by_index = {index: char for char, index in self.char_index_by_char.items()}
         self.score_offset = config.score_offset
         supported_chars = set(self.char_index_by_char)
         total_unigrams = sum(
@@ -146,6 +149,11 @@ class _SearchObjective:
         self.char_unigram_counts = [0 for _ in self.chars]
         for entry in self.unigram_entries:
             self.char_unigram_counts[entry.char_index] += entry.count
+        self.swap_partners = self._build_swap_partners(
+            corpus,
+            config,
+            partner_limit=swap_partner_limit,
+        )
 
         for pair, count in corpus.bigrams.items():
             if pair[0] not in supported_chars or pair[1] not in supported_chars:
@@ -183,6 +191,97 @@ class _SearchObjective:
 
         self.affected_entries = self._build_affected_entries()
 
+    def _build_swap_partners(
+        self,
+        corpus: CorpusStats,
+        config: AnalyzerConfig,
+        *,
+        partner_limit: int | None,
+    ) -> list[tuple[int, int]]:
+        if partner_limit is None or partner_limit <= 0:
+            return [
+                (first_index, second_index)
+                for first_index in range(len(self.chars))
+                for second_index in range(first_index + 1, len(self.chars))
+            ]
+
+        supported_chars = set(self.char_index_by_char)
+        pair_scores: dict[tuple[str, str], float] = {}
+
+        def _pair_key(first: str, second: str) -> tuple[str, str]:
+            return (first, second) if first < second else (second, first)
+
+        total_bigrams = sum(
+            count
+            for pair, count in corpus.bigrams.items()
+            if pair[0] in supported_chars and pair[1] in supported_chars and pair[0] != pair[1]
+        )
+        total_skipgrams = sum(
+            count
+            for skipgrams in corpus.skipgrams.values()
+            for pair, count in skipgrams.items()
+            if pair[0] in supported_chars and pair[1] in supported_chars and pair[0] != pair[1]
+        )
+        total_trigrams = sum(
+            count
+            for trigram, count in corpus.trigrams.items()
+            if all(char in supported_chars for char in trigram)
+        )
+
+        if total_bigrams > 0:
+            for pair, count in corpus.bigrams.items():
+                if pair[0] not in supported_chars or pair[1] not in supported_chars or pair[0] == pair[1]:
+                    continue
+                pair_key = _pair_key(pair[0], pair[1])
+                pair_scores[pair_key] = pair_scores.get(pair_key, 0.0) + count / total_bigrams
+
+        if total_skipgrams > 0:
+            for skipgrams in corpus.skipgrams.values():
+                for pair, count in skipgrams.items():
+                    if pair[0] not in supported_chars or pair[1] not in supported_chars or pair[0] == pair[1]:
+                        continue
+                    pair_key = _pair_key(pair[0], pair[1])
+                    pair_scores[pair_key] = pair_scores.get(pair_key, 0.0) + (
+                        config.skip_multiplier * (count / total_skipgrams)
+                    )
+
+        if total_trigrams > 0:
+            for trigram, count in corpus.trigrams.items():
+                if not all(char in supported_chars for char in trigram):
+                    continue
+                for first, second in combinations(sorted(set(trigram)), 2):
+                    pair_key = _pair_key(first, second)
+                    pair_scores[pair_key] = pair_scores.get(pair_key, 0.0) + (count / total_trigrams)
+
+        ordered_partners: dict[int, list[int]] = {}
+        for char, char_index in self.char_index_by_char.items():
+            partners: list[tuple[float, float, str, int]] = []
+            for other_char, other_index in self.char_index_by_char.items():
+                if other_char == char:
+                    continue
+                pair_key = _pair_key(char, other_char)
+                score = pair_scores.get(pair_key, 0.0)
+                partners.append(
+                    (
+                        score,
+                        self.char_unigram_counts[other_index],
+                        other_char,
+                        other_index,
+                    )
+                )
+            partners.sort(key=lambda item: (-item[0], -item[1], item[2]))
+            ordered_partners[char_index] = [item[3] for item in partners[:partner_limit]]
+
+        selected_pairs: set[tuple[int, int]] = set()
+        for first_index, partners in ordered_partners.items():
+            for second_index in partners:
+                if first_index < second_index:
+                    selected_pairs.add((first_index, second_index))
+                elif second_index < first_index:
+                    selected_pairs.add((second_index, first_index))
+
+        return sorted(selected_pairs)
+
     def _build_bigram_scores(self, config: AnalyzerConfig, denominator: int) -> list[list[float]]:
         scores = [[0.0 for _ in self.positions] for _ in self.positions]
         if denominator == 0:
@@ -203,7 +302,7 @@ class _SearchObjective:
         for position_index, key in enumerate(self.keys):
             scores[position_index] = _bucket_score(
                 [
-                    f"position_usage:{key.id}",
+                    f"position:{key.id}",
                     (
                         f"finger_travel:{_mirrored_finger_name(key.finger)}",
                         finger_travel_distance(key),
@@ -300,13 +399,14 @@ class _SearchObjective:
         self,
         signature: list[int],
         pos_by_char: list[int],
-        first_pos: int,
-        second_pos: int,
+        first_char: int,
+        second_char: int,
     ) -> float:
-        first_char = signature[first_pos]
-        second_char = signature[second_pos]
         if first_char == second_char:
             return 0.0
+
+        first_pos = pos_by_char[first_char]
+        second_pos = pos_by_char[second_char]
 
         if first_char < second_char:
             affected = self.affected_entries[first_char][second_char]
@@ -316,46 +416,48 @@ class _SearchObjective:
             return 0.0
 
         delta = 0.0
+
         for entry_index in affected.unigram_indices:
             entry = self.unigram_entries[entry_index]
-            old_score = self.unigram_scores[pos_by_char[entry.char_index]]
-            new_score = self.unigram_scores[
-                _swapped_position(pos_by_char, entry.char_index, first_char, second_char, first_pos, second_pos)
-            ]
-            delta += entry.count * (new_score - old_score)
+            delta -= entry.count * self.unigram_scores[pos_by_char[entry.char_index]]
 
         for entry_index in affected.bigram_indices:
             entry = self.bigram_entries[entry_index]
-            old_score = self.bigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]]
-            new_score = self.bigram_scores[
-                _swapped_position(pos_by_char, entry.first, first_char, second_char, first_pos, second_pos)
-            ][
-                _swapped_position(pos_by_char, entry.second, first_char, second_char, first_pos, second_pos)
-            ]
-            delta += entry.count * (new_score - old_score)
+            delta -= entry.count * self.bigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]]
 
         for entry_index in affected.skipgram_indices:
             entry = self.skipgram_entries[entry_index]
             matrix = self.skipgram_scores[entry.distance]
-            old_score = matrix[pos_by_char[entry.first]][pos_by_char[entry.second]]
-            new_score = matrix[
-                _swapped_position(pos_by_char, entry.first, first_char, second_char, first_pos, second_pos)
-            ][
-                _swapped_position(pos_by_char, entry.second, first_char, second_char, first_pos, second_pos)
-            ]
-            delta += entry.count * (new_score - old_score)
+            delta -= entry.count * matrix[pos_by_char[entry.first]][pos_by_char[entry.second]]
 
         for entry_index in affected.trigram_indices:
             entry = self.trigram_entries[entry_index]
-            old_score = self.trigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]][pos_by_char[entry.third]]
-            new_score = self.trigram_scores[
-                _swapped_position(pos_by_char, entry.first, first_char, second_char, first_pos, second_pos)
-            ][
-                _swapped_position(pos_by_char, entry.second, first_char, second_char, first_pos, second_pos)
-            ][
-                _swapped_position(pos_by_char, entry.third, first_char, second_char, first_pos, second_pos)
-            ]
-            delta += entry.count * (new_score - old_score)
+            delta -= entry.count * self.trigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]][pos_by_char[entry.third]]
+
+        # temporarily mutate pos_by_char
+        pos_by_char[first_char] = second_pos
+        pos_by_char[second_char] = first_pos
+
+        for entry_index in affected.unigram_indices:
+            entry = self.unigram_entries[entry_index]
+            delta += entry.count * self.unigram_scores[pos_by_char[entry.char_index]]
+
+        for entry_index in affected.bigram_indices:
+            entry = self.bigram_entries[entry_index]
+            delta += entry.count * self.bigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]]
+
+        for entry_index in affected.skipgram_indices:
+            entry = self.skipgram_entries[entry_index]
+            matrix = self.skipgram_scores[entry.distance]
+            delta += entry.count * matrix[pos_by_char[entry.first]][pos_by_char[entry.second]]
+
+        for entry_index in affected.trigram_indices:
+            entry = self.trigram_entries[entry_index]
+            delta += entry.count * self.trigram_scores[pos_by_char[entry.first]][pos_by_char[entry.second]][pos_by_char[entry.third]]
+
+        # revert mutation
+        pos_by_char[first_char] = first_pos
+        pos_by_char[second_char] = second_pos
 
         return delta
 
@@ -395,12 +497,14 @@ def _search_objective_cache_key(
     config: AnalyzerConfig,
     *,
     trigram_precision: int | None,
+    swap_partner_limit: int | None = None,
 ) -> tuple[object, ...]:
     return (
         _layout_cache_key(layout),
         id(corpus),
         _config_cache_key(config),
         trigram_precision,
+        swap_partner_limit,
     )
 
 
@@ -410,12 +514,14 @@ def _get_search_objective(
     config: AnalyzerConfig,
     *,
     trigram_precision: int | None,
+    swap_partner_limit: int | None = None,
 ) -> tuple[tuple[object, ...], _SearchObjective]:
     cache_key = _search_objective_cache_key(
         layout,
         corpus,
         config,
         trigram_precision=trigram_precision,
+        swap_partner_limit=swap_partner_limit,
     )
     cached = _SEARCH_OBJECTIVE_CACHE.get(cache_key)
     if cached is not None:
@@ -426,6 +532,7 @@ def _get_search_objective(
         corpus,
         config,
         trigram_precision=trigram_precision,
+        swap_partner_limit=swap_partner_limit,
     )
     _SEARCH_OBJECTIVE_CACHE[cache_key] = objective
     return cache_key, objective
@@ -454,6 +561,7 @@ def generate_layouts(
     top_n: int = 3,
     seed: int | None = None,
     trigram_precision: int | None = 1000,
+    swap_partner_limit: int | None = None,
 ) -> GenerationResult:
     if steps <= 0:
         raise ValueError("Generation steps must be greater than zero.")
@@ -467,23 +575,38 @@ def generate_layouts(
         corpus,
         config,
         trigram_precision=trigram_precision,
+        swap_partner_limit=swap_partner_limit,
     )
     locked_chars = parse_locked_characters(base_layout, locked)
-    locked_positions = {
-        objective.position_index_by_id[position]
-        for position, char in base_layout.position_to_char.items()
-        if char in locked_chars and position in objective.position_index_by_id
+    locked_char_indices = {
+        objective.char_index_by_char[char]
+        for char in locked_chars
+        if char in objective.char_index_by_char
     }
-    unlocked_positions = [
-        position_index
-        for position_index in range(len(objective.positions))
-        if position_index not in locked_positions
-    ]
-    possible_swaps = [
-        (unlocked_positions[first_index], unlocked_positions[second_index])
-        for first_index in range(len(unlocked_positions))
-        for second_index in range(first_index + 1, len(unlocked_positions))
-    ]
+    use_char_pairs = swap_partner_limit is not None and swap_partner_limit > 0
+    if use_char_pairs:
+        possible_swaps = [
+            (first_char, second_char)
+            for first_char, second_char in objective.swap_partners
+            if first_char not in locked_char_indices and second_char not in locked_char_indices
+        ]
+    else:
+        base_signature = objective.base_signature()
+        locked_positions = {
+            position_index
+            for position_index, char_index in enumerate(base_signature)
+            if char_index in locked_char_indices
+        }
+        unlocked_positions = [
+            position_index
+            for position_index in range(len(base_signature))
+            if position_index not in locked_positions
+        ]
+        possible_swaps = [
+            (unlocked_positions[first_index], unlocked_positions[second_index])
+            for first_index in range(len(unlocked_positions))
+            for second_index in range(first_index + 1, len(unlocked_positions))
+        ]
 
     rng = random.Random(seed)
     results: dict[tuple[int, ...], float] = {}
@@ -513,6 +636,11 @@ def generate_layouts(
     for restart_index in range(restarts):
         signature = list(base_signature)
         if restart_index > 0:
+            unlocked_positions = [
+                position_index
+                for position_index, char_index in enumerate(signature)
+                if char_index not in locked_char_indices
+            ]
             shuffled_chars = [signature[position_index] for position_index in unlocked_positions]
             rng.shuffle(shuffled_chars)
             for position_index, char_index in zip(unlocked_positions, shuffled_chars, strict=True):
@@ -528,9 +656,16 @@ def generate_layouts(
         best_score = current_score
 
         for step_index in range(steps):
-            first_pos, second_pos = possible_swaps[rng.randrange(len(possible_swaps))]
-            tested_signatures.add(_swapped_signature(signature, first_pos, second_pos))
-            delta = objective.swap_delta(signature, pos_by_char, first_pos, second_pos)
+            first_swap, second_swap = possible_swaps[rng.randrange(len(possible_swaps))]
+            if use_char_pairs:
+                first_char, second_char = first_swap, second_swap
+                tested_signatures.add(_swapped_signature_by_chars(signature, pos_by_char, first_char, second_char))
+            else:
+                first_pos, second_pos = first_swap, second_swap
+                first_char = signature[first_pos]
+                second_char = signature[second_pos]
+                tested_signatures.add(_swapped_signature_by_positions(signature, first_pos, second_pos))
+            delta = objective.swap_delta(signature, pos_by_char, first_char, second_char)
             if delta >= 0.0 or _accept_worse_move(
                 delta=delta,
                 step_index=step_index,
@@ -540,8 +675,8 @@ def generate_layouts(
                 _apply_swap(
                     signature,
                     pos_by_char,
-                    first_pos,
-                    second_pos,
+                    first_char,
+                    second_char,
                 )
                 current_score += delta
                 if current_score > best_score + _EPSILON:
@@ -556,6 +691,7 @@ def generate_layouts(
             best_score,
             possible_swaps,
             tested_signatures,
+            use_char_pairs=use_char_pairs,
         )
         signature_key = tuple(improved_signature)
         previous_score = results.get(signature_key)
@@ -625,34 +761,39 @@ def _bucket_score(
     return total / denominator
 
 
-def _swapped_position(
-    pos_by_char: list[int],
-    char_index: int,
-    first_char: int,
-    second_char: int,
-    first_pos: int,
-    second_pos: int,
-) -> int:
-    if char_index == first_char:
-        return second_pos
-    if char_index == second_char:
-        return first_pos
-    return pos_by_char[char_index]
+
 
 
 def _apply_swap(
     signature: list[int],
     pos_by_char: list[int],
-    first_pos: int,
-    second_pos: int,
+    first_char: int,
+    second_char: int,
 ) -> None:
-    first_char = signature[first_pos]
-    second_char = signature[second_pos]
+    first_pos = pos_by_char[first_char]
+    second_pos = pos_by_char[second_char]
     signature[first_pos], signature[second_pos] = second_char, first_char
     pos_by_char[first_char], pos_by_char[second_char] = second_pos, first_pos
 
 
-def _swapped_signature(signature: list[int], first_pos: int, second_pos: int) -> tuple[int, ...]:
+def _swapped_signature_by_chars(
+    signature: list[int],
+    pos_by_char: list[int],
+    first_char: int,
+    second_char: int,
+) -> tuple[int, ...]:
+    swapped = list(signature)
+    first_pos = pos_by_char[first_char]
+    second_pos = pos_by_char[second_char]
+    swapped[first_pos], swapped[second_pos] = swapped[second_pos], swapped[first_pos]
+    return tuple(swapped)
+
+
+def _swapped_signature_by_positions(
+    signature: list[int],
+    first_pos: int,
+    second_pos: int,
+) -> tuple[int, ...]:
     swapped = list(signature)
     swapped[first_pos], swapped[second_pos] = swapped[second_pos], swapped[first_pos]
     return tuple(swapped)
@@ -682,24 +823,33 @@ def _greedy_improve(
     score: float,
     possible_swaps: list[tuple[int, int]],
     tested_signatures: set[tuple[int, ...]],
+    *,
+    use_char_pairs: bool,
 ) -> tuple[list[int], float]:
     signature = signature[:]
     pos_by_char = pos_by_char[:]
     while True:
         best_delta = 0.0
         best_swap: tuple[int, int] | None = None
-        for first_pos, second_pos in possible_swaps:
-            tested_signatures.add(_swapped_signature(signature, first_pos, second_pos))
-            delta = objective.swap_delta(signature, pos_by_char, first_pos, second_pos)
+        for first_swap, second_swap in possible_swaps:
+            if use_char_pairs:
+                first_char = first_swap
+                second_char = second_swap
+                tested_signatures.add(_swapped_signature_by_chars(signature, pos_by_char, first_char, second_char))
+            else:
+                first_char = signature[first_swap]
+                second_char = signature[second_swap]
+                tested_signatures.add(_swapped_signature_by_positions(signature, first_swap, second_swap))
+            delta = objective.swap_delta(signature, pos_by_char, first_char, second_char)
             if delta > best_delta + _EPSILON:
                 best_delta = delta
-                best_swap = (first_pos, second_pos)
+                best_swap = (first_swap, second_swap)
         if best_swap is None:
             return signature, score
-        _apply_swap(
-            signature,
-            pos_by_char,
-            best_swap[0],
-            best_swap[1],
-        )
+        if use_char_pairs:
+            _apply_swap(signature, pos_by_char, best_swap[0], best_swap[1])
+        else:
+            first_char = signature[best_swap[0]]
+            second_char = signature[best_swap[1]]
+            _apply_swap(signature, pos_by_char, first_char, second_char)
         score += best_delta

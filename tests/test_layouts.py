@@ -47,7 +47,6 @@ class LayoutTests(unittest.TestCase):
             "recurva.toml",
             "rthium.toml",
             "semimak.toml",
-            "strdy.toml",
             "sturdy.toml",
             "whorf.toml",
             "workman.toml",

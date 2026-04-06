@@ -37,7 +37,7 @@ def analyze_layout(layout: Layout, corpus: CorpusStats, config: AnalyzerConfig) 
         analyzed_counts["unigrams"] += count
         finger_counter[key.finger] += count
         hand_counter[key.hand] += count
-        position_bucket = f"position_usage:{key.id}"
+        position_bucket = f"position:{key.id}"
         bucket_counts[position_bucket] += count
         patterns = bucket_patterns.get(position_bucket)
         if patterns is None:
@@ -182,7 +182,7 @@ def _denominator_for_category(
     total_skipgram_count: int,
     total_trigram_count: int,
 ) -> int:
-    if category in {"finger_travel", "position_usage"}:
+    if category in {"finger_travel", "position"}:
         return total_unigram_count
     if category.endswith("_bigram") or category in {"same_row_adjacent_finger"}:
         return total_bigram_count

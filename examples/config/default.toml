@@ -1,38 +1,36 @@
 [analysis]
-max_skip_distance = 1
+max_skip_distance = 2
 report_top_n = 8
-score_offset = 1.0
+score_offset = 6.0
 
 [weights.derived]
 skip_multiplier = 0.3
 
 [weights.categories]
-same_finger_bigram = -4.4
-same_finger_skipgram = -0.55
-bad_outward_roll_bigram = -0.18
+redirect = -0.5
+inroll = 0.2
+outroll = 0.1
+alternation = 0.0
+scissor = -2.0
+scissor_skipgram = 0.0
+same_finger_bigram = -15.0
+same_finger_skipgram = -2.0
 lateral_stretch_bigram = -0.1
-inward_roll = 0.05
-inward_roll_bigram = 0.08
-outward_roll_bigram = -0.12
-redirect_involvement = -1.4
+position = 0.0
+finger_travel = -2.0
 
 [weights.exact]
-"finger_travel:pinky" = -0.12
-"finger_travel:ring" = -0.08
-"finger_travel:middle" = -0.06
-"finger_travel:index" = -0.02
-"position_usage:t" = -0.15
-"position_usage:u" = -0.2
-"same_finger_bigram:pinky" = -4.5
-"same_finger_bigram:ring" = -2.2
-"same_finger_bigram:middle" = -4.0
-"same_finger_bigram:index" = -4.4
-"outward_roll_bigram:pinky-ring" = -0.2
-"scissor_bigram:pinky" = -0.6
-"scissor_bigram:ring" = -0.4
-"scissor_bigram:middle" = -0.1
-"scissor_bigram:middle-index:reach" = -0.2
-"lateral_stretch_bigram:reach" = -0.1
-"redirect_involvement:pinky" = -0.75
-"redirect_involvement:ring" = -0.8
-"redirect_involvement:index" = -0.35
+"finger_travel:pinky" = -1.0
+"finger_travel:ring" = -0.2
+"scissor:home:middle-index:up" = -2.0
+"scissor:pinky" = -2.0
+"scissor:ring" = -1.0
+"scissor_skipgram:home:middle-index:up" = -1.0
+"finger_overload_unigram:ring" = -1.0
+"finger_overload_unigram:pinky" = -3.0
+
+[generation.caps]
+sfb = 1.5
+sfs = 7
+left_pinky = 10.5
+right_pinky = 10.5

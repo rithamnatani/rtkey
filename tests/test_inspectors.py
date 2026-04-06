@@ -64,16 +64,13 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(scissor_sections[4].items[0].pattern, "aw")
         self.assertEqual(scissor_sections[4].items[0].count, 1)
 
-    def test_bad_half_gap_scissors_only_flag_the_nasty_shapes(self) -> None:
+    def test_gap_scissors_are_not_bad_anymore(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")
 
         sections = collect_scissor_sections(layout, build_corpus_stats("srqdpegl", max_skip_distance=1))
         bad_half_gap_patterns = [item.pattern for item in sections[8].items]
 
-        self.assertIn("sr", bad_half_gap_patterns)
-        self.assertIn("qd", bad_half_gap_patterns)
-        self.assertNotIn("pe", bad_half_gap_patterns)
-        self.assertNotIn("gl", bad_half_gap_patterns)
+        self.assertEqual(bad_half_gap_patterns, [])
 
     def test_skip_scissor_sections_collect_bad_and_alt_red_subsets(self) -> None:
         layout = load_layout(FIXTURES / "layout_valid.toml")

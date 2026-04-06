@@ -226,9 +226,14 @@ Required denominators:
 
 `Alt` should mean:
 
-- trigram alternation
-- hand pattern `L-R-L` or `R-L-R`
-- exclude same-finger-repeat trigrams from plain `Alt`; those belong under `SFS Alt`
+- bigram alternation
+- cross-hand pairs
+- normalized by total supported bigrams
+
+Pair-based `Alt` is intentionally broader than the old trigram family:
+
+- `qy` counts as `Alt`
+- `as` does not count as `Alt`
 
 Display:
 
@@ -238,30 +243,22 @@ Display:
 
 `Rol` should mean:
 
-- trigram rolls
-- exactly one adjacent same-hand pair plus one opposite-hand key
-- the same-hand pair must not be same-finger
+- same-hand bigrams
+- different-finger same-hand movement
+- normalized by total supported bigrams
 
 This covers:
 
-- `L-L-R`
-- `R-L-L`
-- `L-R-R`
-- `R-R-L`
+- same-hand inward pairs
+- same-hand outward pairs
 
 Display:
 
 - overall percentage
-- `Bad` roll percentage
 - inward percentage
 - outward percentage
 
 The inward/outward split must sum exactly to `Rol`.
-
-Current custom `Bad Rol`:
-
-- trigram rolls whose same-hand pair is a formal roll but an ergonomically sketchy outward outer pair
-- this is intentionally repo-specific, not copied from Oxey
 
 ### One
 
@@ -285,8 +282,8 @@ The inward/outward split must sum exactly to `One`.
 
 `Rtl` should mean:
 
-- roll-to-alt family total
-- `Rol + One`
+- trigram roll-to-alt family total
+- the trigram convenience stat for same-hand three-key motion
 
 This is a summary convenience stat, not a separate primitive category.
 
@@ -461,6 +458,7 @@ Display:
 Current provisional `Bad Srs`:
 
 - scissors involving ring or pinky
+- middle-index scissors from home row to top row, upward
 
 ### HSr
 
@@ -494,7 +492,7 @@ Display:
 
 Current provisional `Bad Gsr`:
 
-- gap scissors with outer-finger involvement
+- none currently
 
 ### Hgs
 

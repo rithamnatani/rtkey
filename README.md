@@ -162,14 +162,15 @@ Default `analyze` output includes:
 - corpus name and coverage
 - a frequency heatmap of the layout itself
 - compact stats:
-  - `Alt`
-  - `Rol`
-  - `One`
-  - `Rtl`
-  - `Red`
+- `Alt`
+- `Rol`
+- `One`
+- `Rtl`
+- `Red`
 - `SFB`
 - `SFS`
-- `Scs`
+- `SSc`
+- `Scr`
 - `LSB`
 - `Spc`
 - finger usage
@@ -209,9 +210,11 @@ The benchmark range is computed from these modern layouts on the active corpus:
 
 ## Current Compact Stat Baseline
 
-The compact block is intentionally aligned with Oxey/Mana-style public stats first.
+The compact block is intentionally aligned with Oxey/Mana-style public stats first, but `Alt` and `Rol` are pair-based in this repo.
 
-- `Alt`, `Rol`, `One`, `Rtl`, `Red` are trigram-based
+- `Alt` is bigram-based
+- `Rol` is bigram-based
+- `One`, `Rtl`, and `Red` are trigram-based
 - `SFB` is bigram-based
 - `SFS` is skipgram-based
 - `Bad Red` currently follows the Oxey-style baseline: redirects with no index involvement

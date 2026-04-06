@@ -16,6 +16,7 @@ from rtkey.corpus import load_corpus
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+REF_CONFIG = REPO_ROOT / "examples" / "config" / "ref.toml"
 
 
 class BenchmarkTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(entries[0].layout_name, "inqwerted.toml")
 
     def test_top_benchmark_entries_are_sorted_and_drive_ranges(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,
@@ -65,7 +66,7 @@ class BenchmarkTests(unittest.TestCase):
         )
 
     def test_benchmark_results_are_cached_for_same_corpus_and_config(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,
@@ -80,7 +81,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIs(ranges, ranges_again)
 
     def test_sorting_by_lower_is_better_metric_uses_ascending_order(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,
@@ -96,7 +97,7 @@ class BenchmarkTests(unittest.TestCase):
         )
 
     def test_metric_filters_apply_before_limit(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,
@@ -128,7 +129,7 @@ class BenchmarkTests(unittest.TestCase):
         )
 
     def test_duplicate_layout_files_are_deduped_by_mapping(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,
@@ -149,7 +150,7 @@ class BenchmarkTests(unittest.TestCase):
             layout_dir.rmdir()
 
     def test_home_row_selection_keeps_top_layout_per_home_row(self) -> None:
-        config = load_config(REPO_ROOT / "examples" / "config" / "default.toml")
+        config = load_config(REF_CONFIG)
         corpus = load_corpus(
             REPO_ROOT / "examples" / "corpora" / "e4000.txt",
             max_skip_distance=config.max_skip_distance,

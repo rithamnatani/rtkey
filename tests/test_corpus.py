@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import unittest
 
@@ -20,18 +21,26 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(stats.skipgrams[1]["a!"], 1)
         self.assertEqual(stats.skipgrams[1]["ba"], 1)
 
-    def test_digits_and_whitespace_still_break_tokens(self) -> None:
+    def test_digits_and_spaces_match_reference_tokenization(self) -> None:
         stats = build_corpus_stats("a,b 12 c.d", max_skip_distance=1)
-        self.assertEqual(stats.normalized_text, "a,bc.d")
+        self.assertEqual(stats.normalized_text, "a,b12c.d")
         self.assertEqual(stats.bigrams["a,"], 1)
         self.assertEqual(stats.bigrams[",b"], 1)
-        self.assertNotIn("bc", stats.bigrams)
+        self.assertEqual(stats.bigrams["12"], 1)
+        self.assertNotIn("b1", stats.bigrams)
         self.assertEqual(stats.bigrams["c."], 1)
         self.assertEqual(stats.bigrams[".d"], 1)
 
     def test_empty_corpus_fails(self) -> None:
         with self.assertRaisesRegex(ValueError, "supported characters"):
-            build_corpus_stats("1234")
+            build_corpus_stats("")
+
+    def test_digit_only_corpus_is_supported(self) -> None:
+        stats = build_corpus_stats("1234")
+        self.assertEqual(stats.normalized_text, "1234")
+        self.assertEqual(stats.bigrams["12"], 1)
+        self.assertEqual(stats.bigrams["23"], 1)
+        self.assertEqual(stats.bigrams["34"], 1)
 
     def test_symbol_specific_corpus_stats_keep_only_requested_chars(self) -> None:
         stats = build_corpus_stats_for_chars("ab12-3401 cd", {"0", "1", "2", "3", "4"}, max_skip_distance=1)
@@ -62,6 +71,38 @@ class CorpusTests(unittest.TestCase):
             self.assertIsNot(first, third)
             self.assertGreater(third.total_chars, first.total_chars)
         finally:
+            if path.exists():
+                path.unlink()
+
+    def test_load_corpus_prefers_json_sidecar(self) -> None:
+        path = FIXTURES / "_tmp_preprocessed_corpus.txt"
+        sidecar = path.with_suffix(".json")
+        try:
+            path.write_text("alpha beta gamma", encoding="utf-8")
+            sidecar.write_text(
+                json.dumps(
+                    {
+                        "normalized_text": "",
+                        "total_chars": 12,
+                        "unigrams": {"a": 7, "b": 3, "c": 2},
+                        "bigrams": {"ab": 4},
+                        "skipgrams": {"1": {"ac": 2}},
+                        "trigrams": {"abc": 1},
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            stats = load_corpus(path, max_skip_distance=1)
+
+            self.assertEqual(stats.total_chars, 12)
+            self.assertEqual(stats.unigrams["a"], 7)
+            self.assertEqual(stats.bigrams["ab"], 4)
+            self.assertEqual(stats.skipgrams[1]["ac"], 2)
+            self.assertEqual(stats.trigrams["abc"], 1)
+        finally:
+            if sidecar.exists():
+                sidecar.unlink()
             if path.exists():
                 path.unlink()
 

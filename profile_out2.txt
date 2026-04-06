@@ -1,0 +1,79 @@
+Profiling GENERATOR...
+Generated Layouts | QWERTY | e4000
+Locked: (none)
+Distinct layouts tested: 19655
+
+ 1. QWERTY_gen_1             0.577229
+; o i h z   b p r l m
+a e y u w   d c n t s
+, / . x k   f g q j v
+
+ 2. QWERTY_gen_2             0.564525
+k z ; , .   q b l c m
+d e i a x   p n r s t
+h u y o /   v f j g w
+
+ 3. QWERTY_gen_3             0.523478
+, o h / ;   b m l q w
+a e d i y   g s t n c
+. z k u x   v f j r p
+
+Top 10 Generation bottlenecks (by total time):
+         777887 function calls (777514 primitive calls) in 0.734 seconds
+
+   Ordered by: internal time
+   List reduced from 644 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    19770    0.548    0.000    0.548    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:299(swap_delta)
+        4    0.011    0.003    0.027    0.007 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+        1    0.010    0.010    0.027    0.027 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:45(_tokens_from_text)
+    12001    0.010    0.000    0.015    0.000 {built-in method _collections._count_elements}
+    13398    0.009    0.000    0.016    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:20(_resolve_base_weight)
+    37452    0.009    0.000    0.012    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\patterns.py:290(buckets_for_key_trigram)
+        1    0.008    0.008    0.039    0.039 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:237(_build_trigram_scores)
+        3    0.007    0.002    0.521    0.174 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:668(_greedy_improve)
+        1    0.005    0.005    0.029    0.029 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:63(_build_corpus_stats_from_tokens)
+        1    0.005    0.005    0.009    0.009 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:254(_build_affected_entries)
+    25046    0.005    0.000    0.009    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:19(_normalize_char)
+    19770    0.005    0.000    0.005    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:645(_swapped_signature)
+    13398    0.005    0.000    0.023    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:10(resolve_weight)
+     6883    0.005    0.000    0.005    0.000 {built-in method builtins.sorted}
+    28830    0.005    0.000    0.027    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:613(_bucket_score)
+    54519    0.004    0.000    0.004    0.000 {method 'get' of 'dict' objects}
+    29046    0.004    0.000    0.006    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:15(_is_corpus_char)
+    53863    0.004    0.000    0.004    0.000 {method 'append' of 'list' objects}
+    26291    0.004    0.000    0.004    0.000 {method 'add' of 'set' objects}
+    27506    0.003    0.000    0.006    0.000 {built-in method builtins.isinstance}
+
+
+
+Top 10 Generation bottlenecks (by cumulative time):
+         777887 function calls (777514 primitive calls) in 0.734 seconds
+
+   Ordered by: cumulative time
+   List reduced from 644 to 20 due to restriction <20>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.001    0.001    0.736    0.736 C:\Users\Admin\projects\rtkey\src\rtkey\cli.py:135(main)
+        1    0.002    0.002    0.658    0.658 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:448(generate_layouts)
+    19770    0.548    0.000    0.548    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:299(swap_delta)
+        3    0.007    0.002    0.521    0.174 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:668(_greedy_improve)
+        1    0.000    0.000    0.063    0.063 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:409(_get_search_objective)
+        1    0.003    0.003    0.063    0.063 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:69(__init__)
+        1    0.000    0.000    0.056    0.056 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:108(load_corpus)
+        1    0.000    0.000    0.056    0.056 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:96(_load_corpus_cached)
+        1    0.000    0.000    0.056    0.056 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:59(build_corpus_stats)
+        1    0.008    0.008    0.039    0.039 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:237(_build_trigram_scores)
+        1    0.005    0.005    0.029    0.029 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:63(_build_corpus_stats_from_tokens)
+        1    0.000    0.000    0.027    0.027 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:23(_corpus_tokens)
+        1    0.010    0.010    0.027    0.027 C:\Users\Admin\projects\rtkey\src\rtkey\corpus.py:45(_tokens_from_text)
+    28830    0.005    0.000    0.027    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\generator.py:613(_bucket_score)
+        4    0.011    0.003    0.027    0.007 C:\Users\Admin\projects\rtkey\src\rtkey\analyzer.py:19(analyze_layout)
+    12020    0.003    0.000    0.023    0.000 C:\Users\Admin\AppData\Roaming\uv\python\cpython-3.15-windows-x86_64-none\Lib\collections\__init__.py:674(update)
+    13398    0.005    0.000    0.023    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:10(resolve_weight)
+        1    0.000    0.000    0.018    0.018 C:\Users\Admin\projects\rtkey\src\rtkey\cli.py:43(build_parser)
+       14    0.000    0.000    0.017    0.001 C:\Users\Admin\AppData\Roaming\uv\python\cpython-3.15-windows-x86_64-none\Lib\argparse.py:1944(__init__)
+    13398    0.009    0.000    0.016    0.000 C:\Users\Admin\projects\rtkey\src\rtkey\scoring.py:20(_resolve_base_weight)
+
+
